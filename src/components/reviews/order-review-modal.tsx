@@ -1,6 +1,9 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import Link from 'next/link';
+import { useMyReviews } from '@/hooks/api/use-reviews';
+import type { Order } from '@/services/api/orders.api';
+import { useState } from 'react';
 import {
   Dialog,
   DialogContent,
@@ -39,24 +42,13 @@ export function OrderReviewModal({
   items = [],
   onReviewSubmitted,
 }: OrderReviewModalProps) {
-  const [storeRating, setStoreRating] = useState(5);
+  const [storeRating, setStoreRating] = useState(0);
   const [storeComment, setStoreComment] = useState('');
   const [itemRatings, setItemRatings] = useState<Record<string, number>>({});
-  const [deliveryRating, setDeliveryRating] = useState(5);
+  const [deliveryRating, setDeliveryRating] = useState(0);
   const [deliveryComment, setDeliveryComment] = useState('');
 
   const createReview = useCreateReview();
-
-  // Initialize item ratings
-  useEffect(() => {
-    if (items.length > 0) {
-      const initialRatings: Record<string, number> = {};
-      items.forEach((item) => {
-        initialRatings[item.id] = 5;
-      });
-      setItemRatings(initialRatings);
-    }
-  }, [items]);
 
   const handleSubmit = async () => {
     try {
@@ -65,10 +57,10 @@ export function OrderReviewModal({
         storeRating,
         storeComment: storeComment.trim() || undefined,
         itemRatings: items.length > 0
-          ? items.map((item) => ({
+          ? items.filter(item => itemRatings[item.id]).map((item) => ({
               menuItemId: item.id,
               itemName: item.name,
-              rating: itemRatings[item.id] || 5,
+              rating: itemRatings[item.id] || 0,
             }))
           : undefined,
         deliveryRating: deliveryRating > 0 ? deliveryRating : undefined,
@@ -79,16 +71,11 @@ export function OrderReviewModal({
       toast.success('Thank you for your review!');
       
       // Reset form
-      setStoreRating(5);
+      setStoreRating(0);
       setStoreComment('');
-      setDeliveryRating(5);
+      setDeliveryRating(0);
       setDeliveryComment('');
-      const resetItemRatings: Record<string, number> = {};
-      items.forEach((item) => {
-        resetItemRatings[item.id] = 5;
-      });
-      setItemRatings(resetItemRatings);
-
+      setItemRatings({});
       onOpenChange(false);
       onReviewSubmitted?.();
     } catch (error: any) {
@@ -156,7 +143,7 @@ export function OrderReviewModal({
                     <div className="flex items-center justify-between mb-2">
                       <span className="font-medium text-sm">{item.name}</span>
                       <span className="text-xs text-gray-600">
-                        {itemRatings[item.id] || 5} / 5
+                        {itemRatings[item.id] || 0} / 5
                       </span>
                     </div>
                     <div className="flex items-center gap-1">
@@ -171,7 +158,7 @@ export function OrderReviewModal({
                         >
                           <Star
                             className={`w-5 h-5 ${
-                              star <= (itemRatings[item.id] || 5)
+                              star <= (itemRatings[item.id] || 0)
                                 ? 'fill-yellow-400 text-yellow-400'
                                 : 'text-gray-300'
                             }`}
@@ -253,3 +240,28 @@ export function OrderReviewModal({
   );
 }
 
+
+export function OrderReviewAction({ order }: {order: Order}) {
+  const [open,setOpen] = useState(false);
+  const delivered = order.status?.toLowerCase() === 'delivered';
+  const {data,isError,refetch} = useMyReviews({orderId:order.id,limit:1},delivered && !!order.id);
+  if (!delivered) return null;
+  if (isError) return <Button variant="outline" onClick={()=>refetch()}>Retry review check</Button>;
+  if (!data?.eligible) return null;
+  if (data.total > 0) return <Link className="text-orange-700 underline" href="/customer/reviews">View my reviews</Link>;
+
+  const items = new Map<string,string>();
+  for (const item of order.items || []) {
+    const ref:unknown = item.menuItemId;
+    const id = typeof ref === 'string' ? ref : (ref as {_id?:string} | null)?._id;
+    if (id && !items.has(id)) items.set(id,item.itemName || item.name || 'Item');
+  }
+  return <div className="my-4 flex flex-wrap items-center gap-3 rounded-xl border border-orange-200 bg-orange-50 p-4">
+    <span className="font-medium">How was your order?</span>
+    <Button className="bg-orange-600 hover:bg-orange-700" onClick={()=>setOpen(true)}>Write a Review</Button>
+    {open && <OrderReviewModal key={order.id} open={open} onOpenChange={setOpen}
+      orderId={order.id} storeName={order.storeName}
+      storeId={typeof order.storeId==='string' ? order.storeId : order.storeId?._id || ''}
+      items={Array.from(items,([id,name])=>({id,name}))} />}
+  </div>;
+}

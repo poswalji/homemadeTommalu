@@ -6,7 +6,7 @@ import { cookieService } from '@/utills/cookies';
 import type { User } from '@/services/api/auth.api';
 import { getDashboardRoute } from '@/lib/auth-utils';
 import { useRouter, usePathname } from 'next/navigation';
-import { getGuestCart, clearGuestCart } from '@/lib/cart-storage';
+import { getGuestCart, saveGuestCart } from '@/lib/cart-storage';
 import { cartApi } from '@/services/api/cart.api';
 import { toast } from 'sonner';
 
@@ -35,12 +35,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // Auto-login: Check for existing auth token
   const { data: authData, isLoading, refetch } = useAuthMe();
 
+  const syncing = React.useRef(false);
   // Update user when auth data changes
   useEffect(() => {
     if (authData?.success && authData?.user) {
-      setTimeout(() => {
-        setUser(authData.user);
-      }, 1000);
+      setUser(authData.user);
       // Update cookie with latest user data
       const token = cookieService.getCurrentToken();
       if (token) {
@@ -48,29 +47,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
       cookieService.setUser(authData.user);
       // After successful auth, try to sync any guest cart items
-      (async () => {
-        try {
-          const guestCart = getGuestCart();
-          if (guestCart.items.length > 0) {
-            for (const item of guestCart.items) {
-              try {
-                await cartApi.addToCart({ menuItemId: item.menuItemId, quantity: item.quantity });
-              } catch {
-                // continue other items
-              }
-            }
-            clearGuestCart();
-            // Refresh cart query indirectly (components using hooks will refetch)
-            toast.success('Your saved cart has been synced.');
-          }
-        } catch {
-          // ignore sync failures
+      if (syncing.current) return;
+      syncing.current=true;
+      const account=authData.user._id || authData.user.id;
+      void (async () => {
+        const items=getGuestCart().items;
+        if (!items.length) return;
+        let saved=0;
+        for (const item of items) {
+          const current=cookieService.getCurrentUser();
+          if ((current?._id || current?.id)!==account) return;
+          try {
+            const result=await cartApi.addToCart(item);
+            if (result?.success===false) continue;
+          } catch { continue; }
+          const cart=getGuestCart();
+          cart.items=cart.items.map(row=>row.menuItemId===item.menuItemId
+            ? {...row,quantity:row.quantity-item.quantity} : row).filter(row=>row.quantity>0);
+          saveGuestCart(cart);
+          saved++;
         }
-      })();
+        if (saved===items.length) toast.success('Your saved cart has been synced.');
+        else toast.error('Some items could not sync. They are still saved on this device.');
+      })().finally(()=>{syncing.current=false;});
     } else if (authData && !authData.success) {
-      setTimeout(() => {
-        setUser(null);
-      }, 1000);
+      setUser(null);
       cookieService.clearAuthData();
     }
   }, [authData]);

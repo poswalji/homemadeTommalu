@@ -29,8 +29,7 @@ interface SavedAddressItem {
     locationLink?: string;
 }
 
-const STORAGE_PROFILE_KEY = "tommalu_saved_delivery_profile";
-const STORAGE_ADDRESSES_KEY = "tommalu_saved_addresses_list";
+
 
 function detectAreaFromText(text: string): string {
     if (!text) return "";
@@ -51,6 +50,26 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 const AREAS = ["Nims", "Achrol", "Talamod"];
 
 export default function CheckoutPage() {
+    const { data, isLoading } = useAuthMe();
+    if (isLoading) return <main className="p-6">Loading checkout…</main>;
+    const scope = data?.user?._id || data?.user?.id || 'guest';
+    return <CheckoutForm key={scope} scope={scope} user={data?.user} />;
+}
+
+function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/auth.api').User | null}) {
+    const STORAGE_PROFILE_KEY = 'tommalu_saved_delivery_profile:' + scope;
+    const STORAGE_ADDRESSES_KEY = 'tommalu_saved_addresses_list:' + scope;
+    const storage = () => scope==='guest' ? sessionStorage : localStorage;
+    const locationRequest = useRef(0);
+    const addressVersion = useRef(0);
+    const hidden = useRef(new Set<string>());
+    const addressKey = (value:string) => value.trim().replace(/\s+/g,' ').toLowerCase().replace(/,\s*(achrol|nims|talamod)$/,'');
+    function resetMap() {
+        locationRequest.current++;
+        addressVersion.current++;
+        setIsDetectingLocation(false);
+        setLocationLink('');
+    }
     const router = useRouter();
     const idempotencyKeyRef = useRef<string>("");
 
@@ -58,8 +77,7 @@ export default function CheckoutPage() {
     const [pendingGateway, setPendingGateway] = useState("");
 
     const inFlight = useRef(false);
-    const { data: authData } = useAuthMe();
-    const user = authData?.user;
+
     const { data: myOrdersData } = useMyOrders({ refetchInterval: 0 });
     const hasPriorOrders = useMemo(() => {
         if (myOrdersData?.data && myOrdersData.data.length > 0) return true;
@@ -180,20 +198,27 @@ export default function CheckoutPage() {
     // Delete single saved address from list & localStorage
     const handleDeleteSavedAddress = (e: React.MouseEvent, id: string) => {
         e.stopPropagation();
+        const removed = savedAddresses.find(a=>a.id===id);
+        if (!removed) return;
+        hidden.current.add(addressKey(removed.street));
+        try { storage().setItem(STORAGE_ADDRESSES_KEY+'.hidden',JSON.stringify([...hidden.current])); } catch {}
         setSavedAddresses(prev => {
             const updated = prev.filter(a => a.id !== id);
             if (typeof window !== "undefined") {
                 try {
-                    localStorage.setItem(STORAGE_ADDRESSES_KEY, JSON.stringify(updated));
+                    storage().setItem(STORAGE_ADDRESSES_KEY, JSON.stringify(updated));
                 } catch (err) { }
             }
             return updated;
         });
 
-        if (selectedAddressId === id) {
+        if (selectedAddressId === id || addressKey(address)===addressKey(removed.street)) {
+            resetMap();
+            setAddress('');
+            updateAndSaveProfile({address:'',locationLink:''});
             setSelectedAddressId("");
         }
-        toast.info("Saved address removed");
+        toast.info("Address hidden on this device");
     };
 
     // Memoize displayed addresses to prevent tall vertical stacking & long scrolling
@@ -233,7 +258,7 @@ export default function CheckoutPage() {
                 paymentMethod: updates.paymentMethod !== undefined ? updates.paymentMethod : paymentMethod,
                 updatedAt: new Date().toISOString()
             };
-            localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(current));
+            storage().setItem(STORAGE_PROFILE_KEY, JSON.stringify(current));
         } catch (e) { }
     };
 
@@ -243,7 +268,8 @@ export default function CheckoutPage() {
         setAddress(item.street);
         const resolvedArea = item.area || detectAreaFromText(item.street) || "Nims";
         setArea(resolvedArea);
-        if (item.locationLink) setLocationLink(item.locationLink);
+        resetMap();
+        setLocationLink(item.locationLink || '');
         setIsCustomAddressMode(false);
         updateAndSaveProfile({
             address: item.street,
@@ -258,17 +284,19 @@ export default function CheckoutPage() {
         if (typeof window === "undefined" || !orderedAddress) return;
         try {
             const cleanAddr = orderedAddress.trim();
+            hidden.current.delete(addressKey(cleanAddr));
+            try { storage().setItem(STORAGE_ADDRESSES_KEY+'.hidden',JSON.stringify([...hidden.current])); } catch {}
             const cleanArea = orderedArea || detectAreaFromText(cleanAddr) || "Nims";
             const newId = `addr-${Date.now()}`;
             const label = cleanAddr.toLowerCase().includes("hostel") ? "Hostel" : "Home";
 
             setSavedAddresses(prev => {
-                const filtered = prev.filter(a => a.street.trim().toLowerCase() !== cleanAddr.toLowerCase());
+                const filtered = prev.filter(a => addressKey(a.street) !== addressKey(cleanAddr));
                 const updatedList: SavedAddressItem[] = [
                     { id: newId, label, street: cleanAddr, area: cleanArea, locationLink: orderedLocation },
                     ...filtered
                 ].slice(0, 4);
-                localStorage.setItem(STORAGE_ADDRESSES_KEY, JSON.stringify(updatedList));
+                try {storage().setItem(STORAGE_ADDRESSES_KEY, JSON.stringify(updatedList));} catch {}
                 return updatedList;
             });
 
@@ -287,8 +315,10 @@ export default function CheckoutPage() {
     useEffect(() => {
         if (typeof window === "undefined") return;
         try {
-            const rawProfile = localStorage.getItem(STORAGE_PROFILE_KEY);
-            const rawAddresses = localStorage.getItem(STORAGE_ADDRESSES_KEY);
+            const savedHidden = JSON.parse(storage().getItem(STORAGE_ADDRESSES_KEY+'.hidden') || '[]');
+            if (Array.isArray(savedHidden)) hidden.current = new Set(savedHidden);
+            const rawProfile = storage().getItem(STORAGE_PROFILE_KEY);
+            const rawAddresses = storage().getItem(STORAGE_ADDRESSES_KEY);
             let profileData: any = null;
             let localList: SavedAddressItem[] = [];
 
@@ -356,8 +386,9 @@ export default function CheckoutPage() {
             setSavedAddresses(prev => {
                 const combined: SavedAddressItem[] = [...prev];
                 user.addresses!.forEach((uAddr, idx) => {
+                    if (!uAddr?.street || hidden.current.has(addressKey(uAddr.street))) return;
                     const alreadyExists = combined.some(
-                        a => a.street.trim().toLowerCase() === uAddr.street.trim().toLowerCase()
+                        a => addressKey(a.street) === addressKey(uAddr.street)
                     );
                     if (!alreadyExists) {
                         const detectedArea = detectAreaFromText(uAddr.street) || "Nims";
@@ -375,9 +406,10 @@ export default function CheckoutPage() {
 
             // If no address selected yet, auto-select the first user address
             setAddress(prev => {
-                if (!prev && user.addresses![0]?.street) {
-                    const first = user.addresses![0];
-                    setSelectedAddressId(`server-0`);
+                const idx = user.addresses!.findIndex(a=>a?.street && !hidden.current.has(addressKey(a.street)));
+                if (!prev && idx>=0 && addressVersion.current===0) {
+                    const first = user.addresses![idx];
+                    setSelectedAddressId('server-'+idx);
                     const detected = detectAreaFromText(first.street) || "Nims";
                     setArea(a => a || detected);
                     setHasLoadedProfile(true);
@@ -400,6 +432,7 @@ export default function CheckoutPage() {
         if (!contact) return;
         setName(contact.name || "");
         setPhone(contact.phone || "");
+        resetMap();
         setAddress(contact.address || "");
         setArea(contact.area || detectAreaFromText(contact.address || "") || "Nims");
         setSelectedAddressId("");
@@ -555,9 +588,11 @@ export default function CheckoutPage() {
             return;
         }
 
+        const request = ++locationRequest.current;
         setIsDetectingLocation(true);
         navigator.geolocation.getCurrentPosition(
             (position) => {
+                if(request!==locationRequest.current) return;
                 const { latitude, longitude } = position.coords;
                 const mapLink = `https://maps.google.com/?q=${latitude},${longitude}`;
                 setLocationLink(mapLink);
@@ -566,6 +601,7 @@ export default function CheckoutPage() {
                 toast.success("Location detected successfully!");
             },
             (error) => {
+                if(request!==locationRequest.current) return;
                 setIsDetectingLocation(false);
                 toast.error("Failed to detect location. Please enable location services.");
                 console.error("Location error:", error);
@@ -626,7 +662,7 @@ export default function CheckoutPage() {
             return;
         }
 
-        if (cleanPhone.length < 10) {
+        if (!/^\d{10}$/.test(cleanPhone)) {
             toast.error("Please enter a valid 10-digit mobile number");
             return;
         }
@@ -902,6 +938,8 @@ export default function CheckoutPage() {
                                                 onClick={() => {
                                                     setIsCustomAddressMode(true);
                                                     setSelectedAddressId("");
+                                                    resetMap();
+                                                    updateAndSaveProfile({address:'',locationLink:''});
                                                     setAddress("");
                                                     toast.info("Enter your new address below");
                                                 }}
@@ -943,7 +981,7 @@ export default function CheckoutPage() {
                                                                 )}
                                                                 <button
                                                                     type="button"
-                                                                    title="Remove saved address"
+                                                                    title="Hide address on this device"
                                                                     onClick={(e) => handleDeleteSavedAddress(e, saved.id)}
                                                                     className="p-1 rounded-md text-stone-300 hover:text-red-500 hover:bg-red-50 transition-colors cursor-pointer"
                                                                 >
@@ -1026,7 +1064,8 @@ export default function CheckoutPage() {
                                             value={area || "Nims"}
                                             onValueChange={(val) => {
                                                 setArea(val);
-                                                updateAndSaveProfile({ area: val });
+                                                resetMap();
+                                                updateAndSaveProfile({ area: val,locationLink:'' });
                                             }}
                                         >
                                             <SelectTrigger className="bg-white h-11 sm:h-10 rounded-xl border-stone-200 text-sm font-medium w-full">
@@ -1056,13 +1095,15 @@ export default function CheckoutPage() {
                                                 value={address}
                                                 onChange={(e) => {
                                                     const val = e.target.value;
+                                                    resetMap();
+                                                    setSelectedAddressId('');
                                                     setAddress(val);
                                                     const detected = detectAreaFromText(val);
                                                     const finalArea = detected || area || "Nims";
                                                     if (detected && detected !== area) {
                                                         setArea(detected);
                                                     }
-                                                    updateAndSaveProfile({ address: val, area: finalArea });
+                                                    updateAndSaveProfile({ address: val, area: finalArea, locationLink:'' });
                                                 }}
                                                 className="pl-9 min-h-[72px] sm:min-h-[80px] text-sm bg-stone-50/50 border-stone-200 focus:bg-white rounded-xl resize-none w-full max-w-full box-border break-all"
                                                 placeholder="e.g. Nims University, Girls Hostel-3, Room 402, Jaipur"
@@ -1670,4 +1711,5 @@ export default function CheckoutPage() {
         </div>
     );
 }
+
 

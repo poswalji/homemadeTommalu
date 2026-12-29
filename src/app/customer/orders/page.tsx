@@ -284,8 +284,8 @@ export default function CustomerOrdersPage() {
                       <Link href={`/customer/orders/${order.id}`} className="flex-1">
                         <Button variant="outline" className="w-full text-xs sm:text-sm">
                           <Eye className="w-3 h-3 sm:w-4 sm:h-4 mr-1 sm:mr-2" />
-                          <span className="hidden sm:inline">View Details</span>
-                          <span className="sm:hidden">Details</span>
+                          <span className="hidden sm:inline">{order.status?.toLowerCase()==='delivered' ? 'Details & Review' : 'View Details'}</span>
+                          <span className="sm:hidden">{order.status?.toLowerCase()==='delivered' ? 'Details & Review' : 'Details'}</span>
                         </Button>
                       </Link>
 

@@ -1,6 +1,7 @@
 'use client';
 
 import { useParams } from 'next/navigation';
+import { OrderReviewAction } from '@/components/reviews/order-review-modal';
 import { useOrder, useCancelOrder } from '@/hooks/api';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -164,6 +165,7 @@ export default function CustomerOrderDetailPage() {
         </p>
       </div>
 
+      <OrderReviewAction order={order} />
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <div className="lg:col-span-2 space-y-6">
           <Card className={`p-6 ${isHomemade ? 'border-orange-200 shadow-orange-100/50' : ''}`}>
