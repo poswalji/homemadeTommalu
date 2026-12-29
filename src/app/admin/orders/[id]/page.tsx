@@ -38,6 +38,8 @@ import {
   Loader2,
   Printer
 } from 'lucide-react';
+import { DiscountBreakdown, rupees } from '@/components/admin/DiscountBreakdown';
+import { apiClient } from '@/lib/axios';
 import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -102,6 +104,18 @@ export default function AdminOrderDetailPage() {
   }
 
   const order = data.data as any;
+  const total = order.total ?? order.finalAmount;
+  const riderId = order.assignedTo?._id || order.assignedTo;
+  const recordCash = async () => {
+    if (!window.confirm('Confirm receipt of ' + rupees(total) + ' in cash for order #' + order.orderNumber + '?')) return;
+    try {
+      await apiClient.post('/admin/homemade-food/orders/' + orderId + '/cash-handover',
+        { source:order.source, riderId, amount:total });
+      toast.success('Cash receipt recorded');
+    } catch (err:any) {
+      toast.error(err.response?.data?.message || 'Could not record cash receipt');
+    } finally { await refetch(); }
+  };
 
   const getStatusColor = (status: string) => {
     switch (status?.toUpperCase()) {
@@ -293,7 +307,7 @@ export default function AdminOrderDetailPage() {
               <div className="space-y-2 text-sm">
                 <div className="flex justify-between text-gray-600">
                   <span>Subtotal</span>
-                  <span className="font-medium text-gray-900">₹{order.total || order.finalAmount}</span>
+                  <span className="font-medium text-gray-900">{order.itemsSubtotal == null ? 'Unavailable' : rupees(order.itemsSubtotal)}</span>
                 </div>
                 <div className="flex justify-between text-gray-600">
                   <span>Delivery</span>
@@ -301,6 +315,7 @@ export default function AdminOrderDetailPage() {
                     {order.deliveryCharge ? `₹${order.deliveryCharge}` : 'Free'}
                   </span>
                 </div>
+                <DiscountBreakdown order={order} />
                 <div className="flex justify-between text-gray-600">
                   <span>Payment Method</span>
                   <span className="font-medium text-gray-900 uppercase">{order.paymentMethod?.replace(/_/g, ' ') || 'COD'}</span>
@@ -312,9 +327,12 @@ export default function AdminOrderDetailPage() {
               </div>
               <div className="border-t border-stone-100 pt-4 flex justify-between items-center">
                 <span className="font-semibold text-gray-900">Total</span>
-                <span className="text-2xl font-bold text-orange-600">₹{order.total || order.finalAmount}</span>
+                <span className="text-2xl font-bold text-orange-600">{rupees(total)}</span>
               </div>
 
+              {order.cashHandover ? <p className="text-sm text-emerald-800">Cash received {rupees(order.cashHandover.amount)} · {new Date(order.cashHandover.receivedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})}</p>
+                : order.status === 'DELIVERED' && order.paymentMethod === 'cash_on_delivery' && riderId && total > 0 && !['failed','refunded'].includes(order.paymentStatus)
+                  ? <Button variant="outline" className="w-full" onClick={recordCash}>Record cash received · {rupees(total)}</Button> : null}
               <div className="pt-4 border-t border-stone-100 space-y-2">
                 <Button
                   variant="outline"

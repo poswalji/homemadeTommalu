@@ -23,6 +23,7 @@ import {
     Flame, Sparkles, AlertCircle, RefreshCw, Layers, Plus, MessageCircle
 } from 'lucide-react';
 import { AddManualSubscriptionModal } from '@/components/admin/subscription/AddManualSubscriptionModal';
+import { DiscountBreakdown, rupees } from '@/components/admin/DiscountBreakdown';
 import { AddManualOrderModal } from '@/components/admin/orders/AddManualOrderModal';
 import Link from 'next/link';
 import { toast } from 'sonner';
@@ -115,6 +116,7 @@ export default function AdminDashboard() {
                 (order.customer?.name || order.name || '').toLowerCase().includes(orderSearch.toLowerCase()) ||
                 (order.customer?.phone || order.phone || '').includes(orderSearch) ||
                 (order.deliveryAddress?.area || order.area || '').toLowerCase().includes(orderSearch.toLowerCase()) ||
+                (order.promoCode || '').toLowerCase().includes(orderSearch.toLowerCase()) ||
                 (order.orderNumber || '').toLowerCase().includes(orderSearch.toLowerCase());
 
             const matchesStatus = 
@@ -130,13 +132,13 @@ export default function AdminDashboard() {
     }, [rawOrders, orderSearch, orderStatusFilter, orderSlotFilter]);
 
     // Calculate aggregated operational metrics
-    const totalOrdersCount = rawOrders.length;
+    const totalOrdersCount = dashboardData?.data?.stats?.dailyOrdersCount ?? 0;
     const lunchOrders = rawOrders.filter((o: any) => (o.mealType || o.slot)?.toLowerCase() === 'lunch');
     const dinnerOrders = rawOrders.filter((o: any) => (o.mealType || o.slot)?.toLowerCase() === 'dinner');
 
-    const totalPlatesNeeded = rawOrders.reduce((sum: number, o: any) => sum + (Number(o.plates || o.quantity) || 1), 0);
-    const lunchPlatesNeeded = lunchOrders.reduce((sum: number, o: any) => sum + (Number(o.plates || o.quantity) || 1), 0);
-    const dinnerPlatesNeeded = dinnerOrders.reduce((sum: number, o: any) => sum + (Number(o.plates || o.quantity) || 1), 0);
+    const lunchPlatesNeeded = Number(dashboardData?.data?.stats?.lunchCount ?? 0);
+    const dinnerPlatesNeeded = Number(dashboardData?.data?.stats?.dinnerCount ?? 0);
+    const totalPlatesNeeded = lunchPlatesNeeded + dinnerPlatesNeeded;
 
     const pendingOrders = rawOrders.filter((o: any) => 
         ['new', 'pending'].includes((o.status || '').toLowerCase())
@@ -173,12 +175,7 @@ export default function AdminDashboard() {
         };
     }, [dashboardData, rawOrders, activeSubscriptions]);
 
-    const todayRevenue = rawOrders.reduce((sum: number, o: any) => {
-        if ((o.status || '').toLowerCase() !== 'cancelled') {
-            return sum + (Number(o.totalAmount || o.amount) || 0);
-        }
-        return sum;
-    }, 0);
+    const todayRevenue = Number(dashboardData?.data?.stats?.totalRevenue ?? 0);
 
     // Quick status updater for orders
     const handleQuickStatusChange = (orderId: string, newStatus: string) => {
@@ -303,10 +300,10 @@ export default function AdminDashboard() {
                         </div>
                         <div className="flex items-center gap-1.5 text-xs text-stone-500 mt-1.5 flex-wrap">
                             <span className="inline-flex items-center gap-0.5 text-blue-700 font-bold bg-blue-50 px-1.5 py-0.5 rounded">
-                                ☀️ {lunchOrders.length} Lunch
+                                ☀️ {dashboardData?.data?.stats?.lunchOrders ?? 0} Lunch
                             </span>
                             <span className="inline-flex items-center gap-0.5 text-indigo-700 font-bold bg-indigo-50 px-1.5 py-0.5 rounded">
-                                🌙 {dinnerOrders.length} Dinner
+                                🌙 {dashboardData?.data?.stats?.dinnerOrders ?? 0} Dinner
                             </span>
                         </div>
                     </CardContent>
@@ -337,12 +334,12 @@ export default function AdminDashboard() {
                     </CardContent>
                 </Card>
 
-                {/* 3. Total Plates Needed */}
+                {/* 3. Today’s meal plates */}
                 <Card className="border-stone-200 shadow-2xs hover:shadow-md transition-shadow">
                     <CardContent className="p-4 sm:p-5">
                         <div className="flex items-center justify-between mb-2">
                             <span className="text-xs font-bold text-stone-500 uppercase tracking-wider">
-                                Total Plates Needed
+                                Today’s meal plates
                             </span>
                             <span className="p-2 bg-orange-50 text-orange-600 rounded-xl">
                                 <Utensils className="w-4 h-4" />
@@ -369,10 +366,10 @@ export default function AdminDashboard() {
                             </span>
                         </div>
                         <div className="text-2xl sm:text-3xl font-black text-emerald-700">
-                            ₹{todayRevenue.toLocaleString('en-IN')}
+                            {dashboardLoading ? "…" : rupees(todayRevenue)}
                         </div>
                         <p className="text-xs text-stone-500 font-medium mt-1.5">
-                            From active food & meal plan orders
+                            Today’s meal orders excluding cancellations
                         </p>
                     </CardContent>
                 </Card>
@@ -533,7 +530,7 @@ export default function AdminDashboard() {
                                 <div>
                                     <h4 className="font-bold text-stone-900 text-sm">Lunch Slot (11:30 AM – 2:00 PM)</h4>
                                     <p className="text-xs text-stone-500">
-                                        <strong>{lunchOrders.length}</strong> Orders • <strong>{lunchPlatesNeeded}</strong> Plates Needed
+                                        <strong>{dashboardData?.data?.stats?.lunchOrders ?? 0}</strong> Orders • <strong>{lunchPlatesNeeded}</strong> Plates Needed
                                     </p>
                                 </div>
                             </div>
@@ -555,7 +552,7 @@ export default function AdminDashboard() {
                                 <div>
                                     <h4 className="font-bold text-stone-900 text-sm">Dinner Slot (7:30 PM – 10:00 PM)</h4>
                                     <p className="text-xs text-stone-500">
-                                        <strong>{dinnerOrders.length}</strong> Orders • <strong>{dinnerPlatesNeeded}</strong> Plates Needed
+                                        <strong>{dashboardData?.data?.stats?.dinnerOrders ?? 0}</strong> Orders • <strong>{dinnerPlatesNeeded}</strong> Plates Needed
                                     </p>
                                 </div>
                             </div>
@@ -578,7 +575,7 @@ export default function AdminDashboard() {
                                 <div className="relative flex-1 max-w-sm">
                                     <Search className="absolute left-3 top-2.5 w-4 h-4 text-stone-400" />
                                     <Input 
-                                        placeholder="Search customer, phone, area, order #..."
+                                        placeholder="Search latest 100 by customer, ID or coupon"
                                         value={orderSearch}
                                         onChange={(e) => setOrderSearch(e.target.value)}
                                         className="pl-9 text-xs sm:text-sm h-9 border-stone-200"
@@ -643,7 +640,7 @@ export default function AdminDashboard() {
                                         const address = order.deliveryAddress?.area || order.area || order.deliveryAddress?.street || 'Delivery Address';
                                         const slot = order.mealType || order.slot || 'Meal';
                                         const plates = Number(order.plates || order.quantity) || 1;
-                                        const amount = Number(order.totalAmount || order.amount) || 0;
+                                        const amount = Number(order.total ?? order.finalAmount ?? order.amount) || 0;
                                         const isLunch = slot.toLowerCase() === 'lunch';
                                         const statusStr = (order.status || '').toLowerCase();
 
@@ -673,6 +670,7 @@ export default function AdminDashboard() {
                                                         }`}>
                                                             {isLunch ? '☀️ Lunch' : '🌙 Dinner'}
                                                         </Badge>
+                                                        <DiscountBreakdown order={order} compact />
                                                         {order.isSubscription && (
                                                             <Badge className="bg-purple-100 text-purple-800 border-purple-200 text-[10px] font-bold">
                                                                 Plan Subscriber
@@ -701,10 +699,10 @@ export default function AdminDashboard() {
                                                 <div className="flex items-center justify-between md:justify-end gap-3 w-full md:w-auto pt-2 md:pt-0 border-t md:border-t-0 border-stone-100">
                                                     <div className="text-left md:text-right">
                                                         <div className="text-base font-black text-stone-900">
-                                                            ₹{amount.toLocaleString('en-IN')}
+                                                            {rupees(amount)}
                                                         </div>
                                                         <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.2 rounded">
-                                                            {order.paymentStatus || 'PAID'}
+                                                            {order.paymentStatus || 'Unknown'}
                                                         </span>
                                                     </div>
 
@@ -1038,7 +1036,7 @@ export default function AdminDashboard() {
                                     <div className="grid grid-cols-2 gap-2 text-center">
                                         <div className="p-3 bg-white rounded-xl border border-amber-200/80">
                                             <span className="text-[11px] font-bold text-stone-400 uppercase block">Total Orders</span>
-                                            <span className="text-2xl font-black text-stone-900">{lunchOrders.length}</span>
+                                            <span className="text-2xl font-black text-stone-900">{dashboardData?.data?.stats?.lunchOrders ?? 0}</span>
                                         </div>
                                         <div className="p-3 bg-white rounded-xl border border-amber-200/80">
                                             <span className="text-[11px] font-bold text-stone-400 uppercase block">Plates Needed</span>
@@ -1083,7 +1081,7 @@ export default function AdminDashboard() {
                                     <div className="grid grid-cols-2 gap-2 text-center">
                                         <div className="p-3 bg-white rounded-xl border border-indigo-200/80">
                                             <span className="text-[11px] font-bold text-stone-400 uppercase block">Total Orders</span>
-                                            <span className="text-2xl font-black text-stone-900">{dinnerOrders.length}</span>
+                                            <span className="text-2xl font-black text-stone-900">{dashboardData?.data?.stats?.dinnerOrders ?? 0}</span>
                                         </div>
                                         <div className="p-3 bg-white rounded-xl border border-indigo-200/80">
                                             <span className="text-[11px] font-bold text-stone-400 uppercase block">Plates Needed</span>

@@ -19,6 +19,7 @@ export function SubscriberRequests() {
 
     const handleAction = async (id: string, status: 'confirmed' | 'cancelled') => {
         try {
+            if (status === 'cancelled' && !window.confirm('Reject request? Online refunds must be processed separately.')) return;
             setProcessingId(id);
             // Map 'confirmed' to 'active' for subscriptions
             const backendStatus = status === 'confirmed' ? 'active' : 'cancelled';
@@ -67,7 +68,10 @@ export function SubscriberRequests() {
                                         <p><span className="font-medium">Customer:</span> {req.customerName} ({req.mobileNumber})</p>
                                         <p><span className="font-medium">Address:</span> {req.deliveryAddress?.street}</p>
                                         <p><span className="font-medium">Date:</span> {format(new Date(req.createdAt), 'PPp')}</p>
-                                        <p><span className="font-medium text-green-600">Amount:</span> ₹{req.price || req.finalAmount}</p>
+                                        <p><span className="font-medium text-green-600">Amount:</span> ₹{req.price ?? req.finalAmount}</p>
+                                        <p>{req.renewedFrom ? 'Renewal' : 'New plan'} · {req.duration} days · {req.paymentMethod} {req.paymentStatus}</p>
+                                        {req.razorpayPaymentId && <p className="break-all">{req.razorpayPaymentId}</p>}
+                                        {req.tokensUsed > 0 && <p>{req.tokensUsed} tokens redeemed</p>}
                                     </div>
                                 </div>
 

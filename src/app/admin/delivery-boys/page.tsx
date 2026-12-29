@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import apiClient, { handleApiError } from '@/lib/axios';
 import {
     Table,
@@ -60,7 +60,7 @@ export default function DeliveryManagementPage() {
     // 1. FILTER & SEARCH STATES
     // -------------------------------------------------------------
     const [selectedTab, setSelectedTab] = useState('all_deliveries');
-    const [selectedDate, setSelectedDate] = useState(() => format(new Date(), 'yyyy-MM-dd'));
+    const [selectedDate, setSelectedDate] = useState(() => new Date(Date.now()+19800000).toISOString().slice(0,10));
     const [searchQuery, setSearchQuery] = useState('');
     const [areaFilter, setAreaFilter] = useState('all');
     const [slotFilter, setSlotFilter] = useState('all');
@@ -112,6 +112,18 @@ export default function DeliveryManagementPage() {
     // -------------------------------------------------------------
     // 4. REACT-QUERY API DATA FETCHING
     // -------------------------------------------------------------
+    const [page,setPage]=useState(1);
+    const [search,setSearch]=useState('');
+    const [savingArea,setSavingArea]=useState('');
+    const eligible = (item: UnifiedDeliveryItem) =>
+        !['delivered','rejected','cancelled','skipped','payment_failed','refund_initiated','refund_completed'].includes(item.status.toLowerCase());
+    useEffect(()=>{
+        const timer=setTimeout(()=>setSearch(searchQuery.trim()),300);
+        return ()=>clearTimeout(timer);
+    },[searchQuery]);
+    useEffect(()=>{setPage(1);},[selectedDate,areaFilter,slotFilter,assignedFilter,riderFilter,statusFilter,search,selectedTab]);
+    useEffect(()=>{setSelectedDeliveryIds([]);},[selectedDate,areaFilter,slotFilter,assignedFilter,riderFilter,statusFilter,search,selectedTab,page]);
+
     // Unified Dispatch Query
     const { 
         data: dispatchResponse, 
@@ -119,7 +131,7 @@ export default function DeliveryManagementPage() {
         isFetching: isDispatchFetching,
         refetch: refetchDispatch 
     } = useQuery({
-        queryKey: ['admin-unified-dispatch', selectedDate, areaFilter, slotFilter, assignedFilter, riderFilter, statusFilter, searchQuery],
+        queryKey: ['admin-unified-dispatch', selectedDate, areaFilter, slotFilter, assignedFilter, riderFilter, statusFilter, search, page, selectedTab],
         queryFn: () => dispatchApi.getUnifiedDispatch({
             date: selectedDate,
             area: areaFilter,
@@ -127,9 +139,11 @@ export default function DeliveryManagementPage() {
             assigned: assignedFilter,
             riderId: riderFilter,
             status: statusFilter,
-            search: searchQuery,
+            search, page,
+            type:selectedTab==='daily_orders'?'daily':selectedTab==='tiffin_deliveries'?'tiffin':'all',
             limit: 200
         }),
+        enabled: !!selectedDate,
         refetchInterval: 30000 // Refresh every 30s for live delivery updates
     });
 
@@ -152,8 +166,8 @@ export default function DeliveryManagementPage() {
         isLoading: isAreasLoading, 
         refetch: refetchAreas 
     } = useQuery({
-        queryKey: ['admin-area-clusters'],
-        queryFn: () => dispatchApi.getAreas()
+        queryKey: ['admin-area-clusters',selectedDate],
+        queryFn: () => dispatchApi.getAreas(selectedDate)
     });
 
     // Rider Performance Query
@@ -163,7 +177,8 @@ export default function DeliveryManagementPage() {
         refetch: refetchPerformance 
     } = useQuery({
         queryKey: ['admin-rider-performance', selectedDate],
-        queryFn: () => dispatchApi.getRiderPerformance(selectedDate)
+        queryFn: () => dispatchApi.getRiderPerformance(selectedDate),
+        enabled: selectedTab === "riders" && !!selectedDate
     });
 
     // -------------------------------------------------------------
@@ -181,6 +196,10 @@ export default function DeliveryManagementPage() {
         });
     }, [dispatchResponse]);
 
+    useEffect(()=>{
+        const visible = new Set(rawDeliveries.filter(eligible).map(row=>row.id));
+        setSelectedDeliveryIds(ids=>ids.every(id=>visible.has(id)) ? ids : ids.filter(id=>visible.has(id)));
+    },[rawDeliveries]);
     const stats = useMemo(() => {
         return dispatchResponse?.statistics || {
             totalToday: 0,
@@ -404,7 +423,7 @@ export default function DeliveryManagementPage() {
     };
 
     const handleSelectAllInView = (items: UnifiedDeliveryItem[]) => {
-        const itemIds = items.map(i => i.id);
+        const itemIds = items.filter(eligible).map(i => i.id);
         const allSelected = itemIds.every(id => selectedDeliveryIds.includes(id));
         if (allSelected) {
             setSelectedDeliveryIds(prev => prev.filter(id => !itemIds.includes(id)));
@@ -414,7 +433,7 @@ export default function DeliveryManagementPage() {
     };
 
     const handleSelectAllInArea = (areaDeliveries: UnifiedDeliveryItem[]) => {
-        const ids = areaDeliveries.map(d => d.id);
+        const ids = areaDeliveries.filter(eligible).map(d => d.id);
         const allInAreaSelected = ids.every(id => selectedDeliveryIds.includes(id));
         if (allInAreaSelected) {
             setSelectedDeliveryIds(prev => prev.filter(id => !ids.includes(id)));
@@ -629,7 +648,7 @@ export default function DeliveryManagementPage() {
             );
         }
 
-        const isAllSelected = deliveries.length > 0 && deliveries.every(d => selectedDeliveryIds.includes(d.id));
+        const isAllSelected = deliveries.some(eligible) && deliveries.filter(eligible).every(d => selectedDeliveryIds.includes(d.id));
 
         return (
             <div className="overflow-x-auto">
@@ -673,7 +692,7 @@ export default function DeliveryManagementPage() {
                                     <TableCell className="text-center">
                                         <input 
                                             type="checkbox"
-                                            checked={isSelected}
+                                            checked={isSelected} disabled={!eligible(delivery)}
                                             onChange={() => toggleSelectDelivery(delivery.id)}
                                             className="rounded border-stone-300 text-orange-600 focus:ring-orange-500 cursor-pointer h-4 w-4"
                                         />
@@ -1211,7 +1230,12 @@ export default function DeliveryManagementPage() {
                     </div>
 
                     <div className="text-stone-500 font-medium">
-                        Showing <strong>{rawDeliveries.length}</strong> matching deliveries for <strong>{selectedDate}</strong>
+                        Showing <strong>{rawDeliveries.length}</strong> of {dispatchResponse?.pagination?.total ?? 0} deliveries · {selectedDate}
+                        {(page>1 || dispatchResponse?.pagination?.pages>1) && <div className="flex gap-2 items-center mt-2">
+                            <Button size="sm" variant="outline" disabled={page===1} onClick={()=>setPage(p=>p-1)}>Previous</Button>
+                            Page {page}
+                            <Button size="sm" variant="outline" disabled={page>=(dispatchResponse?.pagination?.pages || 1)} onClick={()=>setPage(p=>p+1)}>Next</Button>
+                        </div>}
                     </div>
                 </div>
             </div>
@@ -1720,6 +1744,32 @@ export default function DeliveryManagementPage() {
                                         </div>
                                     </div>
 
+                                    <div className="grid grid-cols-2 gap-2">
+                                        {(['lunchRider','dinnerRider'] as const).map(field=>(
+                                            <label key={field} className="space-y-1 font-semibold">
+                                                {field==='lunchRider'?'Lunch rider':'Dinner rider'}
+                                                <select className="w-full rounded-lg border bg-white p-2 font-normal"
+                                                    disabled={!!savingArea || !area.isActive}
+                                                    value={area[field] || ''}
+                                                    onChange={async e=>{
+                                                        const value = e.target.value || null;
+                                                        setSavingArea(area._id);
+                                                        try {
+                                                            await dispatchApi.updateArea(area._id,{[field]:value});
+                                                            await refetchAreas();
+                                                            toast.success('Default rider saved for new deliveries');
+                                                        } catch { toast.error('Could not save rider'); }
+                                                        finally {setSavingArea('');}
+                                                    }}>
+                                                    <option value="">Manual assignment</option>
+                                                    {area[field] && !activeRiders.some(r=>r._id===area[field]) &&
+                                                      <option disabled value={area[field] || ''}>Inactive rider</option>}
+                                                    {activeRiders.map(r=><option key={r._id} value={r._id}>{r.name}</option>)}
+                                                </select>
+                                            </label>
+                                        ))}
+                                    </div>
+                                    <p>Applies to new deliveries. Use dispatch to move existing stops.</p>
                                     {/* Keywords / Locations */}
                                     {area.deliveryLocations && area.deliveryLocations.length > 0 && (
                                         <div>

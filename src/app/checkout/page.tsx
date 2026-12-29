@@ -1,5 +1,7 @@
 "use client";
 
+import { useApp } from "@/context/app-context";
+import { apiClient } from "@/lib/axios";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ordersKeys } from "@/config/query.config";
@@ -27,8 +29,7 @@ interface SavedAddressItem {
     locationLink?: string;
 }
 
-const STORAGE_PROFILE_KEY = "tommalu_saved_delivery_profile";
-const STORAGE_ADDRESSES_KEY = "tommalu_saved_addresses_list";
+
 
 function detectAreaFromText(text: string): string {
     if (!text) return "";
@@ -41,7 +42,6 @@ function detectAreaFromText(text: string): string {
 import { placeHomemadeOrder, submitSubscription } from "@/services/homemadeService";
 import { referralApi } from "@/services/api/referral.api";
 import { promotionsApi } from "@/services/api/promotions.api";
-import { paymentApi } from "@/services/api/payments.api";
 import { loadRazorpayScript } from "@/utils/razorpay";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -50,14 +50,34 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 const AREAS = ["Nims", "Achrol", "Talamod"];
 
 export default function CheckoutPage() {
+    const { data, isLoading } = useAuthMe();
+    if (isLoading) return <main className="p-6">Loading checkout…</main>;
+    const scope = data?.user?._id || data?.user?.id || 'guest';
+    return <CheckoutForm key={scope} scope={scope} user={data?.user} />;
+}
+
+function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/auth.api').User | null}) {
+    const STORAGE_PROFILE_KEY = 'tommalu_saved_delivery_profile:' + scope;
+    const STORAGE_ADDRESSES_KEY = 'tommalu_saved_addresses_list:' + scope;
+    const storage = () => scope==='guest' ? sessionStorage : localStorage;
+    const locationRequest = useRef(0);
+    const addressVersion = useRef(0);
+    const hidden = useRef(new Set<string>());
+    const addressKey = (value:string) => value.trim().replace(/\s+/g,' ').toLowerCase().replace(/,\s*(achrol|nims|talamod)$/,'');
+    function resetMap() {
+        locationRequest.current++;
+        addressVersion.current++;
+        setIsDetectingLocation(false);
+        setLocationLink('');
+    }
     const router = useRouter();
     const idempotencyKeyRef = useRef<string>("");
 
-    useEffect(() => {
-        idempotencyKeyRef.current = `order-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
-    }, []);
-    const { data: authData } = useAuthMe();
-    const user = authData?.user;
+    const { state, clearCart } = useApp();
+    const [pendingGateway, setPendingGateway] = useState("");
+
+    const inFlight = useRef(false);
+
     const { data: myOrdersData } = useMyOrders({ refetchInterval: 0 });
     const hasPriorOrders = useMemo(() => {
         if (myOrdersData?.data && myOrdersData.data.length > 0) return true;
@@ -76,6 +96,10 @@ export default function CheckoutPage() {
         if (storedOrder) {
             try {
                 const parsed = JSON.parse(storedOrder);
+                parsed.checkoutKey ||= crypto.randomUUID();
+                idempotencyKeyRef.current = parsed.checkoutKey;
+                setPendingGateway(parsed.pendingGateway || "");
+                sessionStorage.setItem("checkoutOrderDetails", JSON.stringify(parsed));
                 setOrderDetails(parsed);
                 if (parsed.specialInstructions) {
                     setSpecialInstructions(parsed.specialInstructions);
@@ -89,34 +113,60 @@ export default function CheckoutPage() {
         }
         setIsLoading(false);
     }, [router]);
+    function saveCheckout(details: any) {
+        sessionStorage.setItem("checkoutOrderDetails", JSON.stringify(details));
+        setOrderDetails(details);
+    }
+
+    function showPriceChange(error: any) {
+        const quote = error.response?.data?.quote;
+        if (!quote) return;
+        saveCheckout({ ...orderDetails, itemsTotal: quote.itemsTotal,
+            deliveryCharge: quote.deliveryCharge, totalPrice: quote.finalPrice });
+        if (!useTokens) setAppliedDiscount(quote.discountAmount);
+    }
+
+    function completeMeal() {
+        if (orderDetails.cartSnapshot === JSON.stringify(state.cart)) clearCart();
+        toast.success("Order placed successfully!");
+        queryClient.invalidateQueries({ queryKey: ordersKeys.my() });
+        sessionStorage.removeItem("checkoutOrderDetails");
+        router.replace("/customer/orders");
+    }
 
     const placeOrderMutation = useMutation({
         mutationFn: placeHomemadeOrder,
         onSuccess: (res: any) => {
             if (res?.success) {
-                toast.success("Order placed successfully!");
-                queryClient.invalidateQueries({ queryKey: ordersKeys.my() });
-                sessionStorage.removeItem("checkoutOrderDetails");
-                router.push("/customer/orders");
+                completeMeal();
             } else {
                 toast.error(res?.message || "Failed to place order");
             }
         },
         onError: (error: any) => {
+            showPriceChange(error);
             console.error("Order failed", error);
             const msg = error.response?.data?.message || "Failed to place order";
             toast.error(msg);
-        }
+        },
+        onSettled: () => { setIsProcessingPayment(false); inFlight.current = false; },
     });
 
     const submitSubscriptionMutation = useMutation({
         mutationFn: submitSubscription,
+        onSettled: () => { setIsProcessingPayment(false); inFlight.current = false; },
         onSuccess: (res: any) => {
+            if (res?.recover) {
+                idempotencyKeyRef.current = res.checkoutKey;
+                saveCheckout({ ...orderDetails, checkoutKey:res.checkoutKey, pendingGateway:res.order_id });
+                setPendingGateway(res.order_id);
+                return;
+            }
             if (res?.success) {
                 toast.success("Subscription request sent successfully!");
                 queryClient.invalidateQueries({ queryKey: ['homemade-food', 'subscriptions', 'my'] });
                 sessionStorage.removeItem("checkoutOrderDetails");
-                router.push("/customer/orders");
+                router.replace("/customer/subscriptions");
             } else {
                 toast.error(res?.message || "Failed to submit subscription");
             }
@@ -148,20 +198,27 @@ export default function CheckoutPage() {
     // Delete single saved address from list & localStorage
     const handleDeleteSavedAddress = (e: React.MouseEvent, id: string) => {
         e.stopPropagation();
+        const removed = savedAddresses.find(a=>a.id===id);
+        if (!removed) return;
+        hidden.current.add(addressKey(removed.street));
+        try { storage().setItem(STORAGE_ADDRESSES_KEY+'.hidden',JSON.stringify([...hidden.current])); } catch {}
         setSavedAddresses(prev => {
             const updated = prev.filter(a => a.id !== id);
             if (typeof window !== "undefined") {
                 try {
-                    localStorage.setItem(STORAGE_ADDRESSES_KEY, JSON.stringify(updated));
+                    storage().setItem(STORAGE_ADDRESSES_KEY, JSON.stringify(updated));
                 } catch (err) { }
             }
             return updated;
         });
 
-        if (selectedAddressId === id) {
+        if (selectedAddressId === id || addressKey(address)===addressKey(removed.street)) {
+            resetMap();
+            setAddress('');
+            updateAndSaveProfile({address:'',locationLink:''});
             setSelectedAddressId("");
         }
-        toast.info("Saved address removed");
+        toast.info("Address hidden on this device");
     };
 
     // Memoize displayed addresses to prevent tall vertical stacking & long scrolling
@@ -201,7 +258,7 @@ export default function CheckoutPage() {
                 paymentMethod: updates.paymentMethod !== undefined ? updates.paymentMethod : paymentMethod,
                 updatedAt: new Date().toISOString()
             };
-            localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(current));
+            storage().setItem(STORAGE_PROFILE_KEY, JSON.stringify(current));
         } catch (e) { }
     };
 
@@ -211,7 +268,8 @@ export default function CheckoutPage() {
         setAddress(item.street);
         const resolvedArea = item.area || detectAreaFromText(item.street) || "Nims";
         setArea(resolvedArea);
-        if (item.locationLink) setLocationLink(item.locationLink);
+        resetMap();
+        setLocationLink(item.locationLink || '');
         setIsCustomAddressMode(false);
         updateAndSaveProfile({
             address: item.street,
@@ -226,17 +284,19 @@ export default function CheckoutPage() {
         if (typeof window === "undefined" || !orderedAddress) return;
         try {
             const cleanAddr = orderedAddress.trim();
+            hidden.current.delete(addressKey(cleanAddr));
+            try { storage().setItem(STORAGE_ADDRESSES_KEY+'.hidden',JSON.stringify([...hidden.current])); } catch {}
             const cleanArea = orderedArea || detectAreaFromText(cleanAddr) || "Nims";
             const newId = `addr-${Date.now()}`;
             const label = cleanAddr.toLowerCase().includes("hostel") ? "Hostel" : "Home";
 
             setSavedAddresses(prev => {
-                const filtered = prev.filter(a => a.street.trim().toLowerCase() !== cleanAddr.toLowerCase());
+                const filtered = prev.filter(a => addressKey(a.street) !== addressKey(cleanAddr));
                 const updatedList: SavedAddressItem[] = [
                     { id: newId, label, street: cleanAddr, area: cleanArea, locationLink: orderedLocation },
                     ...filtered
                 ].slice(0, 4);
-                localStorage.setItem(STORAGE_ADDRESSES_KEY, JSON.stringify(updatedList));
+                try {storage().setItem(STORAGE_ADDRESSES_KEY, JSON.stringify(updatedList));} catch {}
                 return updatedList;
             });
 
@@ -255,8 +315,10 @@ export default function CheckoutPage() {
     useEffect(() => {
         if (typeof window === "undefined") return;
         try {
-            const rawProfile = localStorage.getItem(STORAGE_PROFILE_KEY);
-            const rawAddresses = localStorage.getItem(STORAGE_ADDRESSES_KEY);
+            const savedHidden = JSON.parse(storage().getItem(STORAGE_ADDRESSES_KEY+'.hidden') || '[]');
+            if (Array.isArray(savedHidden)) hidden.current = new Set(savedHidden);
+            const rawProfile = storage().getItem(STORAGE_PROFILE_KEY);
+            const rawAddresses = storage().getItem(STORAGE_ADDRESSES_KEY);
             let profileData: any = null;
             let localList: SavedAddressItem[] = [];
 
@@ -324,8 +386,9 @@ export default function CheckoutPage() {
             setSavedAddresses(prev => {
                 const combined: SavedAddressItem[] = [...prev];
                 user.addresses!.forEach((uAddr, idx) => {
+                    if (!uAddr?.street || hidden.current.has(addressKey(uAddr.street))) return;
                     const alreadyExists = combined.some(
-                        a => a.street.trim().toLowerCase() === uAddr.street.trim().toLowerCase()
+                        a => addressKey(a.street) === addressKey(uAddr.street)
                     );
                     if (!alreadyExists) {
                         const detectedArea = detectAreaFromText(uAddr.street) || "Nims";
@@ -343,9 +406,10 @@ export default function CheckoutPage() {
 
             // If no address selected yet, auto-select the first user address
             setAddress(prev => {
-                if (!prev && user.addresses![0]?.street) {
-                    const first = user.addresses![0];
-                    setSelectedAddressId(`server-0`);
+                const idx = user.addresses!.findIndex(a=>a?.street && !hidden.current.has(addressKey(a.street)));
+                if (!prev && idx>=0 && addressVersion.current===0) {
+                    const first = user.addresses![idx];
+                    setSelectedAddressId('server-'+idx);
                     const detected = detectAreaFromText(first.street) || "Nims";
                     setArea(a => a || detected);
                     setHasLoadedProfile(true);
@@ -363,11 +427,23 @@ export default function CheckoutPage() {
     // Coupon Code State
     const [couponCode, setCouponCode] = useState("");
 
+    useEffect(() => {
+        const contact = orderDetails?.renewalContact;
+        if (!contact) return;
+        setName(contact.name || "");
+        setPhone(contact.phone || "");
+        resetMap();
+        setAddress(contact.address || "");
+        setArea(contact.area || detectAreaFromText(contact.address || "") || "Nims");
+        setSelectedAddressId("");
+        setIsCustomAddressMode(true);
+    }, [orderDetails?.renewalContact]);
+
     // Auto-fill referral code from local storage
     useEffect(() => {
         if (typeof window !== 'undefined') {
             const savedRefCode = localStorage.getItem('referralCode');
-            if (savedRefCode && orderDetails?.isSubscription) {
+            if (savedRefCode && orderDetails?.isSubscription && !orderDetails.renewedFrom) {
                 setCouponCode(savedRefCode);
             }
         }
@@ -512,9 +588,11 @@ export default function CheckoutPage() {
             return;
         }
 
+        const request = ++locationRequest.current;
         setIsDetectingLocation(true);
         navigator.geolocation.getCurrentPosition(
             (position) => {
+                if(request!==locationRequest.current) return;
                 const { latitude, longitude } = position.coords;
                 const mapLink = `https://maps.google.com/?q=${latitude},${longitude}`;
                 setLocationLink(mapLink);
@@ -523,6 +601,7 @@ export default function CheckoutPage() {
                 toast.success("Location detected successfully!");
             },
             (error) => {
+                if(request!==locationRequest.current) return;
                 setIsDetectingLocation(false);
                 toast.error("Failed to detect location. Please enable location services.");
                 console.error("Location error:", error);
@@ -530,6 +609,42 @@ export default function CheckoutPage() {
             { enableHighAccuracy: true }
         );
     };
+
+    const recoverPayment = (gatewayId: string) => {
+        const payload = { idempotencyKey: idempotencyKeyRef.current, razorpayOrderId: gatewayId, paymentMethod: "online" };
+        if (isSubscription) submitSubscriptionMutation.mutate(payload);
+        else placeOrderMutation.mutate(payload);
+    };
+
+    if (pendingGateway) {
+        return <main className="max-w-md mx-auto p-6 mt-12 space-y-4">
+            <h1 className="text-xl font-bold">Check your payment</h1>
+            <p>If money was debited, do not pay again. Check below to finish your order.
+                If it stays pending, share this reference with Tommalu.</p>
+            <code className="block break-all">{pendingGateway}</code>
+            <button className="bg-orange-600 text-white rounded-xl p-3 w-full" disabled={isSubmitting}
+                onClick={() => recoverPayment(pendingGateway)}>Check payment and finish order</button>
+            <button className="underline p-3" disabled={isSubmitting} onClick={async () => {
+                if (!window.confirm("Only continue if payment was cancelled and no money was debited.")) return;
+                if (isSubscription) {
+                    setIsProcessingPayment(true);
+                    try {
+                        const result = await apiClient.post("/subscriptions/request", {
+                            idempotencyKey:idempotencyKeyRef.current, razorpayOrderId:pendingGateway, cancelUnpaid:true
+                        });
+                        if (!result.data.cancelled) { recoverPayment(pendingGateway); return; }
+                    } catch {
+                        toast.error("Check your payment before starting another checkout.");
+                        return;
+                    } finally { setIsProcessingPayment(false); }
+                }
+                const checkoutKey = crypto.randomUUID();
+                idempotencyKeyRef.current = checkoutKey;
+                saveCheckout({ ...orderDetails, pendingGateway: undefined, checkoutKey });
+                setPendingGateway("");
+            }}>I cancelled without paying</button>
+        </main>;
+    }
 
     const handleConfirm = async () => {
         const effectiveArea = area || detectAreaFromText(address) || "Nims";
@@ -547,13 +662,34 @@ export default function CheckoutPage() {
             return;
         }
 
-        if (cleanPhone.length < 10) {
+        if (!/^\d{10}$/.test(cleanPhone)) {
             toast.error("Please enter a valid 10-digit mobile number");
             return;
         }
 
         // Persist used details in localStorage immediately for future 1-click checkout
         persistAddressOnOrder(cleanAddress, effectiveArea, locationLink);
+
+        if (inFlight.current) return;
+        const meal = {
+            customerName: cleanName, mobileNumber: cleanPhone, customerEmail: user?.email || "",
+            area: effectiveArea, customAddress: cleanAddress, quantity: orderDetails.quantity,
+            thaliType: orderDetails.thaliType, lines: orderDetails.lines,
+            extraRotiCount: orderDetails.extraRotiCount || 0,
+            specialInstructions: specialInstructions || orderDetails.specialInstructions || "",
+            slot: orderDetails.slot, itemsTotal, deliveryCharge, locationLink,
+            promoCode: appliedDiscount > 0 ? couponCode : undefined, useTokens,
+            idempotencyKey: idempotencyKeyRef.current,
+            expectedPaise: Math.round(finalAmountToPay * 100)
+        };
+        const subscription = {
+            planId: orderDetails.planId, renewedFrom: orderDetails.renewedFrom,
+            customerName: cleanName, mobileNumber: cleanPhone,
+            deliveryAddress: { street: cleanAddress, city: effectiveArea, pincode: '303002' },
+            quantity: orderDetails.quantity, duration: orderDetails.duration || 30,
+            referralCode: appliedDiscount > 0 ? couponCode : undefined, redeemTokens: useTokens,
+            expectedPaise: meal.expectedPaise, idempotencyKey: meal.idempotencyKey
+        };
 
         // STEP 2: Online Payment via Razorpay Standard Checkout
         if (paymentMethod === "online" && finalAmountToPay > 0) {
@@ -569,6 +705,7 @@ export default function CheckoutPage() {
                 return;
             }
 
+            inFlight.current = true;
             setIsProcessingPayment(true);
 
             try {
@@ -576,17 +713,31 @@ export default function CheckoutPage() {
                 const isLoaded = await loadRazorpayScript();
                 if (!isLoaded || typeof (window as any).Razorpay === "undefined") {
                     toast.error("Failed to load Razorpay payment gateway. Please check your connection.");
+                    inFlight.current = false;
                     setIsProcessingPayment(false);
                     return;
                 }
 
-                // STEP 1: Call Backend to Create Order (POST /api/create-order)
-                const rzpOrder = await paymentApi.createRazorpayOrder({
-                    amount: amountInPaise,
-                    currency: "INR",
-                    receipt: `rcpt_${Date.now()}`,
-                });
-
+                const rzpOrder = (await apiClient.post(
+                    isSubscription ? "/subscriptions/prepare" : "/homemade/prepare",
+                    isSubscription ? subscription : meal
+                )).data;
+                if (rzpOrder?.recover) {
+                    if (rzpOrder.checkoutKey) idempotencyKeyRef.current = rzpOrder.checkoutKey;
+                    saveCheckout({ ...orderDetails, checkoutKey:idempotencyKeyRef.current, pendingGateway: rzpOrder.order_id });
+                    setPendingGateway(rzpOrder.order_id);
+                    setIsProcessingPayment(false);
+                    inFlight.current = false;
+                    return;
+                }
+                if (rzpOrder?.completed) {
+                    if (isSubscription) {
+                        sessionStorage.removeItem("checkoutOrderDetails");
+                        queryClient.invalidateQueries({ queryKey: ['homemade-food','subscriptions','my'] });
+                        router.replace("/customer/subscriptions");
+                    } else completeMeal();
+                    return;
+                }
                 if (!rzpOrder || !rzpOrder.order_id) {
                     throw new Error(rzpOrder?.message || "Failed to create payment order");
                 }
@@ -649,82 +800,16 @@ export default function CheckoutPage() {
                             },
                         },
                     },
-                    handler: async function (response: any) {
-                        const { razorpay_payment_id, razorpay_order_id, razorpay_signature } = response;
-                        toast.loading("Verifying payment...", { id: "razorpay-verification" });
-
-                        try {
-                            // STEP 3: Backend - Verify Signature (POST /api/verify-payment)
-                            const verifyResult = await paymentApi.verifyRazorpayPayment({
-                                razorpay_order_id,
-                                razorpay_payment_id,
-                                razorpay_signature,
-                            });
-
-                            if (verifyResult.success) {
-                                toast.success("Payment verified successfully!", { id: "razorpay-verification" });
-
-                                // Finalize order with online payment details
-                                if (orderDetails.isSubscription) {
-                                    const payload = {
-                                        planId: orderDetails.planId,
-                                        customerName: cleanName,
-                                        mobileNumber: cleanPhone,
-                                        deliveryAddress: {
-                                            street: cleanAddress,
-                                            city: effectiveArea || 'Jaipur',
-                                            pincode: '303002'
-                                        },
-                                        startDate: new Date().toISOString(),
-                                        quantity: orderDetails.quantity,
-                                        referralCode: appliedDiscount > 0 ? couponCode : undefined,
-                                        redeemTokens: useTokens,
-                                        paymentMethod: 'online',
-                                        razorpayPaymentId: razorpay_payment_id,
-                                        razorpayOrderId: razorpay_order_id,
-                                    };
-                                    submitSubscriptionMutation.mutate(payload);
-                                } else {
-                                    const payload = {
-                                        customerName: cleanName,
-                                        mobileNumber: cleanPhone,
-                                        customerEmail: user?.email || '',
-                                        area: effectiveArea,
-                                        customAddress: cleanAddress,
-                                        quantity: orderDetails.quantity,
-                                        thaliType: orderDetails.thaliType || 'regular',
-                                        thaliName: orderDetails.thaliName || 'Regular Thali',
-                                        extraRotiCount: orderDetails.extraRotiCount || 0,
-                                        specialInstructions: specialInstructions || orderDetails.specialInstructions || '',
-                                        slot: orderDetails.slot,
-                                        items: orderDetails.items,
-                                        itemsTotal: itemsTotal,
-                                        deliveryCharge: deliveryCharge,
-                                        totalPrice: itemsTotal,
-                                        locationLink: locationLink,
-                                        promoCode: appliedDiscount > 0 ? couponCode : undefined,
-                                        useTokens: useTokens,
-                                        idempotencyKey: idempotencyKeyRef.current,
-                                        paymentMethod: 'online',
-                                        razorpayPaymentId: razorpay_payment_id,
-                                        razorpayOrderId: razorpay_order_id,
-                                    };
-                                    placeOrderMutation.mutate(payload);
-                                }
-                            } else {
-                                toast.error(verifyResult.message || "Payment verification failed", { id: "razorpay-verification" });
-                                setIsProcessingPayment(false);
-                            }
-                        } catch (err: any) {
-                            console.error("Signature verification error:", err);
-                            const errMsg = err.response?.data?.message || "Payment verification failed. Please contact support.";
-                            toast.error(errMsg, { id: "razorpay-verification" });
-                            setIsProcessingPayment(false);
-                        }
+                    handler: function () {
+                        // The server checks the saved gateway order and captured amount.
+                        setPendingGateway(rzpOrder.order_id);
+                        recoverPayment(rzpOrder.order_id);
                     },
                     modal: {
                         ondismiss: function () {
-                            toast.info("Payment cancelled. You can retry or choose Cash on Delivery.");
+                            toast.info("Payment window closed. Check payment status before retrying.");
+                            setPendingGateway(rzpOrder.order_id);
+                            inFlight.current = false;
                             setIsProcessingPayment(false);
                         }
                     }
@@ -739,62 +824,31 @@ export default function CheckoutPage() {
                         response.error?.reason ||
                         "Payment processing failed";
                     toast.error(`Payment failed: ${errMsg}`);
+                    inFlight.current = false;
                     setIsProcessingPayment(false);
                 });
 
+                saveCheckout({ ...orderDetails, pendingGateway: rzpOrder.order_id });
+                setPendingGateway(rzpOrder.order_id);
                 razorpayInstance.open();
             } catch (err: any) {
+                showPriceChange(err);
                 console.error("Failed to start payment:", err);
                 const errMsg = err.response?.data?.message || err.message || "Failed to start payment";
                 toast.error(errMsg);
+                inFlight.current = false;
                 setIsProcessingPayment(false);
             }
             return;
         }
 
-        // Cash on delivery path
+        // Cash on delivery or fully covered by tokens
         if (orderDetails.isSubscription) {
-            const payload = {
-                planId: orderDetails.planId,
-                customerName: cleanName,
-                mobileNumber: cleanPhone,
-                deliveryAddress: {
-                    street: cleanAddress,
-                    city: effectiveArea || 'Jaipur',
-                    pincode: '303002'
-                },
-                startDate: new Date().toISOString(),
-                quantity: orderDetails.quantity,
-                referralCode: appliedDiscount > 0 ? couponCode : undefined,
-                redeemTokens: useTokens,
-                paymentMethod: 'cash_on_delivery',
-            };
-            submitSubscriptionMutation.mutate(payload);
+            inFlight.current = true;
+            submitSubscriptionMutation.mutate(subscription);
         } else {
-            const payload = {
-                customerName: cleanName,
-                mobileNumber: cleanPhone,
-                customerEmail: user?.email || '',
-                area: effectiveArea,
-                customAddress: cleanAddress,
-                quantity: orderDetails.quantity,
-                thaliType: orderDetails.thaliType || 'regular',
-                thaliName: orderDetails.thaliName || 'Regular Thali',
-                extraRotiCount: orderDetails.extraRotiCount || 0,
-                specialInstructions: specialInstructions || orderDetails.specialInstructions || '',
-                slot: orderDetails.slot,
-                items: orderDetails.items,
-                itemsTotal: itemsTotal,
-                deliveryCharge: deliveryCharge,
-                totalPrice: itemsTotal,
-                locationLink: locationLink,
-                promoCode: appliedDiscount > 0 ? couponCode : undefined,
-                useTokens: useTokens,
-                idempotencyKey: idempotencyKeyRef.current,
-                paymentMethod: 'cash_on_delivery',
-            };
-
-            placeOrderMutation.mutate(payload);
+            inFlight.current = true;
+            placeOrderMutation.mutate({ ...meal, paymentMethod: "cash_on_delivery" });
         }
     };
 
@@ -819,7 +873,7 @@ export default function CheckoutPage() {
                 <div className="mb-4 sm:mb-6 flex items-center justify-between flex-wrap gap-2">
                     <div className="min-w-0">
                         <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-stone-900 tracking-tight truncate">
-                            Checkout {orderDetails.isSubscription ? "Subscription" : "Order"}
+                            {orderDetails.renewedFrom ? "Renew subscription" : isSubscription ? "Subscription checkout" : "Checkout order"}
                         </h1>
                         <p className="text-xs text-stone-500 font-medium mt-0.5 truncate">
                             Verify your delivery address & meal details
@@ -884,6 +938,8 @@ export default function CheckoutPage() {
                                                 onClick={() => {
                                                     setIsCustomAddressMode(true);
                                                     setSelectedAddressId("");
+                                                    resetMap();
+                                                    updateAndSaveProfile({address:'',locationLink:''});
                                                     setAddress("");
                                                     toast.info("Enter your new address below");
                                                 }}
@@ -925,7 +981,7 @@ export default function CheckoutPage() {
                                                                 )}
                                                                 <button
                                                                     type="button"
-                                                                    title="Remove saved address"
+                                                                    title="Hide address on this device"
                                                                     onClick={(e) => handleDeleteSavedAddress(e, saved.id)}
                                                                     className="p-1 rounded-md text-stone-300 hover:text-red-500 hover:bg-red-50 transition-colors cursor-pointer"
                                                                 >
@@ -1008,7 +1064,8 @@ export default function CheckoutPage() {
                                             value={area || "Nims"}
                                             onValueChange={(val) => {
                                                 setArea(val);
-                                                updateAndSaveProfile({ area: val });
+                                                resetMap();
+                                                updateAndSaveProfile({ area: val,locationLink:'' });
                                             }}
                                         >
                                             <SelectTrigger className="bg-white h-11 sm:h-10 rounded-xl border-stone-200 text-sm font-medium w-full">
@@ -1038,13 +1095,15 @@ export default function CheckoutPage() {
                                                 value={address}
                                                 onChange={(e) => {
                                                     const val = e.target.value;
+                                                    resetMap();
+                                                    setSelectedAddressId('');
                                                     setAddress(val);
                                                     const detected = detectAreaFromText(val);
                                                     const finalArea = detected || area || "Nims";
                                                     if (detected && detected !== area) {
                                                         setArea(detected);
                                                     }
-                                                    updateAndSaveProfile({ address: val, area: finalArea });
+                                                    updateAndSaveProfile({ address: val, area: finalArea, locationLink:'' });
                                                 }}
                                                 className="pl-9 min-h-[72px] sm:min-h-[80px] text-sm bg-stone-50/50 border-stone-200 focus:bg-white rounded-xl resize-none w-full max-w-full box-border break-all"
                                                 placeholder="e.g. Nims University, Girls Hostel-3, Room 402, Jaipur"
@@ -1417,7 +1476,7 @@ export default function CheckoutPage() {
                                     ) : paymentMethod === "online" ? (
                                         <><Zap className="mr-2 h-5 w-5 fill-current" /> Pay ₹{finalAmountToPay.toFixed(2)} Online</>
                                     ) : (
-                                        orderDetails.isSubscription ? "Subscribe Now (COD)" : "Confirm Order (COD)"
+                                        orderDetails.renewedFrom ? "Request renewal (COD)" : orderDetails.isSubscription ? "Subscribe Now (COD)" : "Confirm Order (COD)"
                                     )}
                                 </Button>
 
@@ -1479,7 +1538,7 @@ export default function CheckoutPage() {
                     ) : paymentMethod === "online" ? (
                         <><Zap className="w-4 h-4 fill-current shrink-0" /> Pay ₹{finalAmountToPay.toFixed(0)}</>
                     ) : (
-                        orderDetails.isSubscription ? "Subscribe" : "Place Order"
+                        orderDetails.renewedFrom ? "Renew" : orderDetails.isSubscription ? "Subscribe" : "Place Order"
                     )}
                 </Button>
             </div>
@@ -1652,3 +1711,5 @@ export default function CheckoutPage() {
         </div>
     );
 }
+
+

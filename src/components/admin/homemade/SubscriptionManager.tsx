@@ -23,7 +23,7 @@ export function SubscriptionManager() {
     const [form, setForm] = useState({
         title: '',
         planType: 'lunch',
-        price: 0,
+        price: 0, duration: 30,
         isActive: true,
         startDate: '',
         endDate: '',
@@ -36,7 +36,7 @@ export function SubscriptionManager() {
             setForm({
                 title: plan.title,
                 planType: plan.planType,
-                price: plan.price,
+                price: plan.price, duration: plan.duration || 30,
                 isActive: plan.isActive,
                 startDate: plan.startDate ? format(new Date(plan.startDate), 'yyyy-MM-dd') : '',
                 endDate: plan.endDate ? format(new Date(plan.endDate), 'yyyy-MM-dd') : '',
@@ -47,7 +47,7 @@ export function SubscriptionManager() {
             setForm({
                 title: '',
                 planType: 'lunch',
-                price: 0,
+                price: 0, duration: 30,
                 isActive: true,
                 startDate: '',
                 endDate: '',
@@ -58,6 +58,10 @@ export function SubscriptionManager() {
     };
 
     const handleSave = async () => {
+        if (!Number.isInteger(form.duration) || form.duration < 1 || form.duration > 365) {
+            toast.error('Enter 1 to 365 whole days');
+            return;
+        }
         if (!form.title || !form.price) {
             toast.error("Please fill in Title and Price");
             return;
@@ -118,7 +122,7 @@ export function SubscriptionManager() {
                                 <div className="flex justify-between items-start pr-8">
                                     <div>
                                         <CardTitle className="text-lg">{plan.title}</CardTitle>
-                                        <CardDescription className="capitalize">{plan.planType} Plan</CardDescription>
+                                        <CardDescription className="capitalize">{plan.planType} · {plan.duration || 30} days</CardDescription>
                                     </div>
                                     <Badge variant={plan.isActive ? 'default' : 'secondary'} className={plan.isActive ? 'bg-green-100 text-green-700 hover:bg-green-200' : ''}>
                                         {plan.isActive ? 'Active' : 'Inactive'}
@@ -160,7 +164,7 @@ export function SubscriptionManager() {
             )}
 
             <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-                <DialogContent className="max-w-lg">
+                <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
                     <DialogHeader>
                         <DialogTitle>{editingId ? 'Edit Plan' : 'Create New Plan'}</DialogTitle>
                     </DialogHeader>
@@ -186,7 +190,9 @@ export function SubscriptionManager() {
                         </div>
 
                         <div className="space-y-2">
-                            <label className="text-sm font-medium">Internal Title</label>
+                            <label className="text-sm font-medium">Duration in days</label>
+                        <Input type="number" min={1} max={365} value={form.duration || ''} onChange={e => setForm({...form, duration: Number(e.target.value)})} />
+                        <label className="text-sm font-medium">Internal Title</label>
                             <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. January Special Lunch" />
                         </div>
 

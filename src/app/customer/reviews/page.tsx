@@ -2,12 +2,12 @@
 
 import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { useMyReviews, useCreateReview, useUpdateReview } from '@/hooks/api';
+import { useMyReviews, useUpdateReview } from '@/hooks/api';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
+import Link from 'next/link';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { 
@@ -18,54 +18,18 @@ import { Spinner } from '@/components/ui/spinner';
 import { toast } from 'sonner';
 
 export default function CustomerReviewsPage() {
-  const [reviewDialogOpen, setReviewDialogOpen] = useState(false);
+  const [page,setPage]=useState(1);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [selectedReview, setSelectedReview] = useState<any>(null);
-  const [reviewForm, setReviewForm] = useState({
-    orderId: '',
-    storeId: '',
-    storeRating: 5,
-    itemRatings: [] as Array<{ itemId: string; rating: number; comment?: string }>,
-    comment: '',
-  });
   const [editForm, setEditForm] = useState({
     storeRating: 5,
     itemRatings: [] as Array<{ itemId: string; rating: number; comment?: string }>,
     comment: '',
   });
 
-  const { data: reviewsData, isLoading } = useMyReviews();
-  const createMutation = useCreateReview();
+  const {data: reviewsData,isLoading,isError,refetch}=useMyReviews({page,limit:20});
   const updateMutation = useUpdateReview();
-
-  const reviews = reviewsData?.data || [];
-
-  const handleCreateReview = async () => {
-    try {
-      await createMutation.mutateAsync({
-        orderId: reviewForm.orderId,
-        storeRating: reviewForm.storeRating,
-        storeComment: reviewForm.comment,
-        itemRatings: reviewForm.itemRatings.map(item => ({
-          menuItemId: item.itemId,
-          itemName: '', // Will be populated by backend
-          rating: item.rating,
-          comment: item.comment,
-        })),
-      });
-      toast.success('Review submitted successfully');
-      setReviewDialogOpen(false);
-      setReviewForm({
-        orderId: '',
-        storeId: '',
-        storeRating: 5,
-        itemRatings: [],
-        comment: '',
-      });
-    } catch (error: any) {
-      toast.error(error?.response?.data?.message || 'Failed to submit review');
-    }
-  };
+  const reviews = (reviewsData?.data || []).map(r=>({...r,id:r._id || r.id}));
 
   const handleUpdateReview = async () => {
     if (!selectedReview) return;
@@ -76,12 +40,6 @@ export default function CustomerReviewsPage() {
         data: {
           storeRating: editForm.storeRating,
           storeComment: editForm.comment,
-          itemRatings: editForm.itemRatings.map(item => ({
-            menuItemId: item.itemId,
-            itemName: '', // Will be populated by backend
-            rating: item.rating,
-            comment: item.comment,
-          })),
         },
       });
       toast.success('Review updated successfully');
@@ -118,105 +76,18 @@ export default function CustomerReviewsPage() {
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">My Reviews</h1>
           <p className="text-gray-600 mt-2 text-sm">View and manage your reviews</p>
         </div>
-        <Dialog open={reviewDialogOpen} onOpenChange={setReviewDialogOpen}>
-          <DialogTrigger asChild>
-            <Button>
-              <Plus className="w-4 h-4 mr-2" />
-              Write Review
-            </Button>
-          </DialogTrigger>
-          <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
-            <DialogHeader>
-              <DialogTitle>Write a Review</DialogTitle>
-            </DialogHeader>
-            <div className="space-y-4 mt-4">
-              <div>
-                <Label htmlFor="orderId">Order ID</Label>
-                <Input
-                  id="orderId"
-                  value={reviewForm.orderId}
-                  onChange={(e) => setReviewForm({ ...reviewForm, orderId: e.target.value })}
-                  placeholder="Enter order ID"
-                  className="mt-1"
-                />
-              </div>
-              <div>
-                <Label htmlFor="storeId">Store ID</Label>
-                <Input
-                  id="storeId"
-                  value={reviewForm.storeId}
-                  onChange={(e) => setReviewForm({ ...reviewForm, storeId: e.target.value })}
-                  placeholder="Enter store ID"
-                  className="mt-1"
-                />
-              </div>
-              <div>
-                <Label>Store Rating</Label>
-                <div className="flex items-center gap-2 mt-2">
-                  {[1, 2, 3, 4, 5].map((star) => (
-                    <button
-                      key={star}
-                      type="button"
-                      onClick={() => setReviewForm({ ...reviewForm, storeRating: star })}
-                      className="focus:outline-none"
-                    >
-                      <Star
-                        className={`w-6 h-6 ${
-                          star <= reviewForm.storeRating
-                            ? 'fill-yellow-400 text-yellow-400'
-                            : 'text-gray-300'
-                        }`}
-                      />
-                    </button>
-                  ))}
-                  <span className="ml-2 text-sm text-gray-600">
-                    {reviewForm.storeRating} / 5
-                  </span>
-                </div>
-              </div>
-              <div>
-                <Label htmlFor="comment">Comment</Label>
-                <Textarea
-                  id="comment"
-                  value={reviewForm.comment}
-                  onChange={(e) => setReviewForm({ ...reviewForm, comment: e.target.value })}
-                  placeholder="Share your experience..."
-                  className="mt-1"
-                  rows={4}
-                />
-              </div>
-              <div className="flex gap-2 justify-end">
-                <Button variant="outline" onClick={() => setReviewDialogOpen(false)}>
-                  Cancel
-                </Button>
-                <Button
-                  onClick={handleCreateReview}
-                  disabled={createMutation.isPending || !reviewForm.orderId || !reviewForm.storeId}
-                >
-                  {createMutation.isPending ? (
-                    <>
-                      <Spinner size="sm" className="mr-2" />
-                      Submitting...
-                    </>
-                  ) : (
-                    'Submit Review'
-                  )}
-                </Button>
-              </div>
-            </div>
-          </DialogContent>
-        </Dialog>
+        <Link className="font-semibold text-orange-700 underline" href="/customer/orders">Review a delivered order</Link>
       </div>
 
       {/* Reviews List */}
       <Card>
         <CardHeader>
           <CardTitle className="text-lg sm:text-xl">
-            Your Reviews ({reviews.length})
+            Your Reviews ({reviewsData?.total ?? 0})
           </CardTitle>
         </CardHeader>
         <CardContent>
-          {isLoading ? (
+          {isError ? <Button onClick={()=>refetch()}>Retry loading reviews</Button> : isLoading ? (
             <div className="space-y-3">
               {[1, 2, 3, 4, 5].map((i) => (
                 <Skeleton key={i} className="h-32 w-full" />
@@ -250,40 +121,43 @@ export default function CustomerReviewsPage() {
                               {review.storeRating} / 5
                             </span>
                           </div>
-                          {review.comment && (
-                            <p className="text-sm text-gray-700 mb-2">{review.comment}</p>
+                          {review.deliveryRating > 0 && <p className="text-sm">Delivery {review.deliveryRating} / 5</p>}
+                          {review.deliveryComment && <p className="text-sm">{review.deliveryComment}</p>}
+                          {review.itemRatings?.map((i:any)=><p className="text-sm" key={i._id || i.menuItemId}>{i.itemName} · {i.rating} / 5 {i.comment}</p>)}
+                          {review.storeComment && (
+                            <p className="text-sm text-gray-700 mb-2">{review.storeComment}</p>
                           )}
                           <div className="flex flex-wrap gap-4 text-xs text-gray-500">
                             <span>
-                              Order: #{review.orderId._id || 'N/A'}
+                              Order: #{(typeof review.orderId==='string' ? review.orderId : review.orderId?._id) || 'N/A'}
                             </span>
                             <span>•</span>
                             <span>{new Date(review.createdAt).toLocaleDateString()}</span>
-                            {review.storeResponse && (
+                            {review.storeResponse?.response && (
                               <>
                                 <span>•</span>
                                 <span className="text-blue-600">Store responded</span>
                               </>
                             )}
                           </div>
-                          {review.storeResponse && (
+                          {review.storeResponse?.response && (
                             <div className="mt-2 p-3 bg-blue-50 rounded-lg">
-                              <p className="text-xs font-medium text-blue-800 mb-1">Store Response:</p>
-                              <p className="text-sm text-blue-700">{review.storeResponse}</p>
+                              <p className="text-xs font-medium text-blue-800 mb-1">Store response</p>
+                              <p className="text-sm text-blue-700">{review.storeResponse.response}</p>
                             </div>
                           )}
                         </div>
                       </div>
                     </div>
                     <div className="flex flex-col gap-2">
-                      <Dialog open={editDialogOpen && selectedReview?.id === review.id} onOpenChange={(open) => {
+                      {review.status==='active' && new Date(review.editableUntil).getTime()>Date.now() && <Dialog open={editDialogOpen && selectedReview?.id === review.id} onOpenChange={(open) => {
                         setEditDialogOpen(open);
                         if (open) {
                           setSelectedReview(review);
                           setEditForm({
                             storeRating: review.storeRating,
                             itemRatings: review.itemRatings || [],
-                            comment: review.comment || '',
+                            comment: review.storeComment || '',
                           });
                         } else {
                           setSelectedReview(null);
@@ -355,7 +229,7 @@ export default function CustomerReviewsPage() {
                             </div>
                           </div>
                         </DialogContent>
-                      </Dialog>
+                      </Dialog>}
                     </div>
                   </div>
                 </div>
@@ -368,6 +242,11 @@ export default function CustomerReviewsPage() {
               <p className="text-xs text-gray-400 mt-1">Write your first review after placing an order</p>
             </div>
           )}
+          {(reviewsData?.pagination?.totalPages || 0)>1 && <div className="mt-4 flex items-center gap-4">
+            <Button disabled={page<=1} onClick={()=>setPage(p=>p-1)}>Previous</Button>
+            <span>{page} / {reviewsData?.pagination.totalPages}</span>
+            <Button disabled={page>=(reviewsData?.pagination.totalPages || 1)} onClick={()=>setPage(p=>p+1)}>Next</Button>
+          </div>}
         </CardContent>
       </Card>
     </div>

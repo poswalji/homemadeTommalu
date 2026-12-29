@@ -1,5 +1,6 @@
 "use client";
 
+import { mealLine } from "@/lib/meal-lines";
 import React, { useEffect } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -35,34 +36,28 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
     const handleCheckout = () => {
         if (state.cart.length === 0) return;
 
-        const firstItem = state.cart[0];
-        const isDinner = state.cart.some((i) => i.name.toLowerCase().includes("dinner"));
-        const slot = isDinner ? "Dinner" : "Lunch";
-
-        let thaliType: "regular" | "desiSpecial" | "paneerSpecial" = "regular";
-        let thaliName = "Regular Thali";
-
-        if (firstItem?.name.includes("Paneer")) {
-            thaliType = "paneerSpecial";
-            thaliName = "Paneer Special Thali";
-        } else if (firstItem?.name.includes("Desi")) {
-            thaliType = "desiSpecial";
-            thaliName = "Desi Special Thali";
+        let lines;
+        try {
+            lines = state.cart.map(mealLine);
+        } catch {
+            toast.error("Please remove outdated meals and add them again.");
+            return;
         }
-
+        const { slot, thaliType } = lines[0];
+        if (lines.some(line => line.slot !== slot)) {
+            toast.error("Please order lunch and dinner separately.");
+            return;
+        }
         const orderDetails = {
             date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
-            slot: slot,
-            thaliType: thaliType,
-            thaliName: state.cart.length === 1 ? firstItem.name : `Thali Order (${cartCount} items)`,
-            unitPrice: state.cart.length === 1 ? firstItem.price : Math.round(cartTotal / cartCount),
+            slot, thaliType, lines, cartSnapshot: JSON.stringify(state.cart),
+            thaliName: lines.length === 1 ? state.cart[0].name : "Thali Order",
             quantity: cartCount,
-            extraRotiCount: 0,
+            extraRotiCount: lines.reduce((sum, line) => sum + line.extraRotiCount, 0),
             itemsTotal: cartTotal,
-            deliveryCharge: 0,
             totalPrice: cartTotal,
-            items: state.cart.map((i) => `${i.name} x${i.quantity}`),
-            isSubscription: false,
+            items: state.cart.map(i => i.name + " × " + i.quantity + " — ₹" + i.price * i.quantity),
+            isSubscription: false
         };
 
         sessionStorage.setItem("checkoutOrderDetails", JSON.stringify(orderDetails));
@@ -226,10 +221,10 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                             </div>
                             <div className="flex justify-between">
                                 <span>Delivery Fee</span>
-                                <span className="font-bold text-green-700">FREE on Pre-orders</span>
+                                <span className="font-bold text-green-700">Calculated at checkout</span>
                             </div>
                             <div className="border-t border-stone-200 pt-2 flex justify-between items-baseline text-sm">
-                                <span className="font-bold text-stone-900">Total Amount</span>
+                                <span className="font-bold text-stone-900">Before delivery</span>
                                 <span className="text-xl font-black text-orange-600">₹{cartTotal}</span>
                             </div>
                         </div>

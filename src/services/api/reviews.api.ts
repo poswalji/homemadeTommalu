@@ -70,6 +70,7 @@ export interface PaginatedResponse<T> {
   success: boolean;
   data: T[];
   total: number;
+  eligible?: boolean;
   pagination: {
     page: number;
     limit: number;
@@ -110,6 +111,7 @@ export const reviewsApi = {
 
   // Get user's reviews
   getMyReviews: async (params?: {
+    orderId?: string;
     page?: number;
     limit?: number;
   }): Promise<PaginatedResponse<Review>> => {

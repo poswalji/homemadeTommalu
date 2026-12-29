@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { reviewsApi, type CreateReviewData, type UpdateReviewData, type StoreResponseData } from '@/services/api/reviews.api';
+import { useAuth } from '@/providers/auth-provider';
 import { reviewKeys, ordersKeys } from '@/config/query.config';
 
 // Get store reviews
@@ -17,13 +18,12 @@ export const useStoreReviews = (storeId: string, params?: {
 };
 
 // Get user reviews
-export const useMyReviews = (params?: {
-  page?: number;
-  limit?: number;
-}) => {
+export const useMyReviews = (params?: {orderId?: string; page?: number; limit?: number}, enabled=true) => {
+  const { user, isAuthenticated } = useAuth();
   return useQuery({
-    queryKey: [...reviewKeys.user(), params],
+    queryKey: [...reviewKeys.user(), user?._id || user?.id, params],
     queryFn: () => reviewsApi.getMyReviews(params),
+    enabled: enabled && isAuthenticated && !!user,
   });
 };
 
@@ -34,8 +34,7 @@ export const useCreateReview = () => {
   return useMutation({
     mutationFn: (data: CreateReviewData) => reviewsApi.createReview(data),
     onSuccess: (_, variables) => {
-      queryClient.invalidateQueries({ queryKey: reviewKeys.store(variables.orderId) });
-      queryClient.invalidateQueries({ queryKey: reviewKeys.user() });
+      queryClient.invalidateQueries({ queryKey: reviewKeys.all });
       // Invalidate orders to update review status
       queryClient.invalidateQueries({ queryKey: ordersKeys.my() });
       queryClient.invalidateQueries({ queryKey: ordersKeys.detail(variables.orderId) });
@@ -51,8 +50,7 @@ export const useUpdateReview = () => {
     mutationFn: ({ id, data }: { id: string; data: UpdateReviewData }) =>
       reviewsApi.updateReview(id, data),
     onSuccess: (response, variables) => {
-      queryClient.invalidateQueries({ queryKey: reviewKeys.detail(variables.id) });
-      queryClient.invalidateQueries({ queryKey: reviewKeys.user() });
+      queryClient.invalidateQueries({ queryKey: reviewKeys.all });
     },
   });
 };

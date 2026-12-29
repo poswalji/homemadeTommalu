@@ -14,6 +14,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { AddManualOrderModal } from '@/components/admin/orders/AddManualOrderModal';
 import { OrderInvoiceModal } from '@/components/orders/OrderInvoiceModal';
+import { DiscountBreakdown, rupees } from '@/components/admin/DiscountBreakdown';
 import Link from 'next/link';
 
 export default function AdminOrdersPage() {
@@ -123,7 +124,7 @@ export default function AdminOrdersPage() {
                         <div className="relative">
                             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
                             <Input
-                                placeholder="Search Name, Phone or ID..."
+                                placeholder="Name, phone, ID or coupon"
                                 value={searchInput}
                                 onChange={(e) => setSearchInput(e.target.value)}
                                 className="pl-9 bg-gray-50"
@@ -195,6 +196,7 @@ export default function AdminOrdersPage() {
                                                     <Badge className={`${getStatusColor(order.status)} border-0 font-semibold uppercase text-[10px] tracking-wider`}>
                                                         {order.status}
                                                     </Badge>
+                                                    <DiscountBreakdown order={order} compact />
                                                     {order.mealType && (
                                                         <Badge variant="outline" className="text-stone-500 border-stone-200 text-[10px]">
                                                             {order.mealType}
@@ -208,7 +210,7 @@ export default function AdminOrdersPage() {
                                                 </div>
                                             </div>
                                             <div className="text-right">
-                                                <div className="text-lg font-bold text-orange-600">₹{order.total || order.finalAmount}</div>
+                                                <div className="text-lg font-bold text-orange-600">{rupees(order.total ?? order.finalAmount)}</div>
                                                 <div className="text-xs font-medium text-stone-500 uppercase">{order.paymentMethod?.replace(/_/g, ' ') || 'COD'}</div>
                                             </div>
                                         </div>
@@ -352,6 +354,15 @@ export default function AdminOrdersPage() {
                 </div>
             )}
 
+            {ordersData?.pagination && (ordersData.pagination.pages > 1 || filters.page > 1) && (
+                <nav className="flex flex-wrap items-center justify-center gap-3 text-sm">
+                    <Button variant="outline" disabled={filters.page <= 1}
+                        onClick={() => setFilters(p=>({...p,page:p.page-1}))}>Previous</Button>
+                    <span>Page {filters.page} of {ordersData.pagination.pages} · {ordersData.pagination.total} orders</span>
+                    <Button variant="outline" disabled={filters.page >= ordersData.pagination.pages}
+                        onClick={() => setFilters(p=>({...p,page:p.page+1}))}>Next</Button>
+                </nav>
+            )}
             <AddManualOrderModal
                 isOpen={isManualOrderModalOpen}
                 onClose={() => setIsManualOrderModalOpen(false)}
