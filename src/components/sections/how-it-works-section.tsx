@@ -7,14 +7,14 @@ const steps = [
   {
     step: "1",
     title: "Browse Daily Menus",
-    description: "Explore fresh, home-cooked food prepared love and safety focused standard daily menus.",
+    description: "Check today's menu and choose your thali.",
     icon: <Search className="h-6 w-6" />,
     color: "from-orange-500 to-orange-600",
   },
   {
     step: "2",
     title: "Pre-order Your Meal",
-    description: "Select your menu item and pre-order by 11AM (Lunch) or 7PM (Dinner).",
+    description: "Choose lunch delivery from 11:30 AM to 2 PM or dinner delivery from 7:30 to 10 PM.",
     icon: <Calendar className="h-6 w-6" />,
     color: "from-blue-500 to-blue-600",
   },

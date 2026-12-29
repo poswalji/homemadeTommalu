@@ -1212,7 +1212,7 @@ export function DailyMenuEditor() {
                                             <div className="flex items-center justify-between border-b border-indigo-100 pb-2">
                                                 <label className="text-xs font-black text-indigo-950 uppercase tracking-wide flex items-center gap-1.5">
                                                     <Moon className="w-4 h-4 text-indigo-600" />
-                                                    🌙 Dinner Sabji & Items (7:00 PM–10:00 PM)
+                                                    🌙 Dinner Sabji & Items (7:30 PM–10:00 PM)
                                                 </label>
                                                 <span className="text-[10px] font-bold text-indigo-700 bg-indigo-100/80 px-2 py-0.5 rounded">
                                                     Evening Slot
@@ -1764,7 +1764,7 @@ export function DailyMenuEditor() {
                                 <CardContent className="p-4 sm:p-6 space-y-4">
                                     <div className="text-xs text-stone-400 flex items-center justify-between pb-2 border-b border-stone-800">
                                         <span>
-                                            Showing composed menu for: <strong className="text-orange-400 uppercase">{previewSlot}</strong> ({previewSlot === 'lunch' ? '11:30 AM–2:00 PM' : '7:00 PM–10:00 PM'})
+                                            Showing composed menu for: <strong className="text-orange-400 uppercase">{previewSlot}</strong> ({previewSlot === 'lunch' ? '11:30 AM–2:00 PM' : '7:30 PM–10:00 PM'})
                                         </span>
                                         <span className="text-stone-500 text-[11px]">
                                             Active Sabji: <strong>{activePreviewSabji}</strong>

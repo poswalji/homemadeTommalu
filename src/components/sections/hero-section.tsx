@@ -1,68 +1,15 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useMealDisplay } from '@/context/homemade-context';
 import { motion } from 'framer-motion';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
-import { Clock, Timer, Flame, IndianRupee, ArrowRight, Sparkles, CheckCircle2 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
+import { Timer, Flame, IndianRupee, ArrowRight, Sparkles, CheckCircle2 } from 'lucide-react';
+
 
 export function HeroSection() {
-   const router = useRouter();
-   const [mounted, setMounted] = useState(false);
-   const [currentTime, setCurrentTime] = useState(new Date());
-
-   useEffect(() => {
-      setMounted(true);
-      const timer = setInterval(() => setCurrentTime(new Date()), 60000);
-      return () => clearInterval(timer);
-   }, []);
-
-   // Default values for SSR
-   let mealType = 'Lunch';
-   let timeMessage = 'Ends in 45 min';
-   let ctaText = 'Order Lunch @ ₹99';
-   let isActive = true;
-   let platesLeft = 12;
-
-   if (mounted) {
-      const hours = currentTime.getHours();
-      const minutes = currentTime.getMinutes();
-      const totalMinutes = hours * 60 + minutes;
-
-      if (totalMinutes >= 10 * 60 && totalMinutes < 15 * 60) {
-         isActive = true;
-         mealType = 'Lunch';
-         timeMessage = `Ends in ${15 * 60 - totalMinutes} min`;
-         ctaText = 'Order Lunch @ ₹99';
-         platesLeft = Math.max(3, 25 - Math.floor((totalMinutes - 10 * 60) / 15)); 
-      } else if (totalMinutes >= 17 * 60 && totalMinutes < 22 * 60) {
-         isActive = true;
-         mealType = 'Dinner';
-         timeMessage = `Ends in ${22 * 60 - totalMinutes} min`;
-         ctaText = 'Order Dinner @ ₹99';
-         platesLeft = Math.max(3, 25 - Math.floor((totalMinutes - 17 * 60) / 15));
-      } else if (totalMinutes < 10 * 60) {
-         isActive = false;
-         mealType = 'Lunch';
-         timeMessage = 'Starts at 10 AM';
-         ctaText = 'Order Lunch @ ₹99';
-         platesLeft = 25;
-      } else if (totalMinutes >= 15 * 60 && totalMinutes < 17 * 60) {
-         isActive = false;
-         mealType = 'Dinner';
-         timeMessage = 'Starts at 5 PM';
-         ctaText = 'Order Dinner @ ₹99';
-         platesLeft = 25;
-      } else {
-         // after 10 PM
-         isActive = false;
-         mealType = 'Lunch';
-         timeMessage = 'Starts at 10 AM';
-         ctaText = 'Order Lunch @ ₹99';
-         platesLeft = 25;
-      }
-   }
+   const {selectedSlot,open,priceLabel,status,delivery}=useMealDisplay();
+   const ctaText = open ? 'Order '+selectedSlot+' from '+priceLabel : 'Check meal availability';
 
    return (
       <section className="relative min-h-screen py-16 md:py-24 flex items-center overflow-hidden">
@@ -113,7 +60,7 @@ export function HeroSection() {
                         onClick={() => document.getElementById('homemadefood')?.scrollIntoView({ behavior: 'smooth' })}
                      >
                         <span className="relative z-10 flex items-center justify-center gap-2">
-                           {mounted ? ctaText : 'Order Lunch @ ₹99'} <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform" />
+                           {ctaText} <ArrowRight className="w-5 h-5 group-hover:translate-x-1.5 transition-transform" />
                         </span>
                      </Button>
                      <Button
@@ -126,15 +73,15 @@ export function HeroSection() {
                      </Button>
                   </div>
 
-                  {/* Urgency & Trust Indicators */}
+                  {/* Live meal status */}
                   <div className="grid grid-cols-3 gap-2 sm:gap-4 text-white/90">
                      <div className="flex items-center gap-2 sm:gap-3 bg-red-600/20 border border-red-500/30 p-2.5 sm:px-4 sm:py-2.5 rounded-xl backdrop-blur-sm shadow-md">
                         <div className="p-1 sm:p-1.5 bg-red-500/30 rounded-full shrink-0">
                            <Flame className="w-4 h-4 sm:w-5 sm:h-5 text-red-400" />
                         </div>
                         <div className="min-w-0">
-                           <p className="font-bold text-red-300 text-xs sm:text-sm truncate">Only {mounted ? platesLeft : 12} Left</p>
-                           <p className="text-[10px] sm:text-xs text-red-200/70 hidden sm:block">Selling fast</p>
+                           <p className="font-bold text-red-300 text-xs sm:text-sm truncate">{status}</p>
+                           <p className="text-[10px] sm:text-xs text-red-200/70 hidden sm:block">Orders</p>
                         </div>
                      </div>
                      <div className="flex items-center gap-2 sm:gap-3 bg-green-600/20 border border-green-500/30 p-2.5 sm:px-4 sm:py-2.5 rounded-xl backdrop-blur-sm shadow-md">
@@ -142,8 +89,8 @@ export function HeroSection() {
                            <IndianRupee className="w-4 h-4 sm:w-5 sm:h-5 text-green-400" />
                         </div>
                         <div className="min-w-0">
-                           <p className="font-bold text-green-300 text-xs sm:text-sm">₹99 Special</p>
-                           <p className="text-[10px] sm:text-xs text-green-200/70 hidden sm:block">{mounted ? mealType : 'Lunch'}</p>
+                           <p className="font-bold text-green-300 text-xs sm:text-sm">{open ? 'From '+priceLabel : 'Menu'}</p>
+                           <p className="text-[10px] sm:text-xs text-green-200/70 hidden sm:block">{selectedSlot}</p>
                         </div>
                      </div>
                      <div className="flex items-center gap-2 sm:gap-3 bg-orange-600/20 border border-orange-500/30 p-2.5 sm:px-4 sm:py-2.5 rounded-xl backdrop-blur-sm shadow-md">
@@ -151,8 +98,8 @@ export function HeroSection() {
                            <Timer className="w-4 h-4 sm:w-5 sm:h-5 text-orange-400" />
                         </div>
                         <div className="min-w-0">
-                           <p className="font-bold text-orange-300 text-xs sm:text-sm truncate">{mounted ? timeMessage : 'Ends 45m'}</p>
-                           <p className="text-[10px] sm:text-xs text-orange-200/70 hidden sm:block">Fresh & Hot</p>
+                           <p className="font-bold text-orange-300 text-xs sm:text-sm">{open ? delivery : 'See menu'}</p>
+                           <p className="text-[10px] sm:text-xs text-orange-200/70 hidden sm:block">Delivery</p>
                         </div>
                      </div>
                   </div>
@@ -213,7 +160,7 @@ export function HeroSection() {
                            </p>
                            <p className="text-[11px] text-stone-300 mt-1 font-medium flex items-center justify-between">
                               <span className="text-emerald-400 font-semibold">✓ Pure Desi Ghee</span>
-                              <span className="text-orange-400 font-extrabold text-sm">₹99 Only</span>
+                              <span className="text-orange-400 font-extrabold text-sm">{open ? 'From '+priceLabel : ''}</span>
                            </p>
                         </div>
                      </div>

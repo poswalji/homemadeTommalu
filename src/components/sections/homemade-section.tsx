@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { motion } from "framer-motion";
 import Image from "next/image";
 import Link from "next/link";
@@ -22,38 +22,14 @@ import { ThaliCustomizerModal, CustomizerThali } from "@/components/modals/thali
 
 export function HomemadeSection() {
     const router = useRouter();
-    const { state } = useHomemade();
+    const { state, selectedSlot, setSelectedSlot } = useHomemade();
     const { addToCart } = useApp();
     const { data: authData } = useAuthMe();
 
-    // Time & Delivery Fee status in IST
-    const istDate = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
-    const totalMinutes = istDate.getHours() * 60 + istDate.getMinutes();
-    const isLunchLate = totalMinutes >= 13 * 60; // After 1:00 PM
-    const isDinnerLate = totalMinutes >= 21 * 60; // After 9:00 PM
-    const lunchDeliveryFee = isLunchLate ? 30 : 0;
-    const dinnerDeliveryFee = isDinnerLate ? 30 : 0;
-
-    // Auto-detect initial slot: After 3:00 PM (15:00) default to Dinner
-    const [selectedSlot, setSelectedSlot] = useState<"Lunch" | "Dinner">(() => {
-        if (typeof window !== 'undefined') {
-            const now = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
-            const mins = now.getHours() * 60 + now.getMinutes();
-            if (mins >= 15 * 60) return "Dinner";
-        }
-        return "Lunch";
-    });
-
-    // Auto-sync slot when availability or time updates
-    useEffect(() => {
-        if (!state.lunchSlotAvailable && state.dinnerSlotAvailable) {
-            setSelectedSlot("Dinner");
-        } else if (state.lunchSlotAvailable && !state.dinnerSlotAvailable) {
-            setSelectedSlot("Lunch");
-        } else if (totalMinutes >= 15 * 60) {
-            setSelectedSlot("Dinner");
-        }
-    }, [state.lunchSlotAvailable, state.dinnerSlotAvailable, totalMinutes]);
+    const lunchDeliveryFee = state.lunchDeliveryCharge ?? 0;
+    const dinnerDeliveryFee = state.dinnerDeliveryCharge ?? 0;
+    const isLunchLate = lunchDeliveryFee > 0;
+    const isDinnerLate = dinnerDeliveryFee > 0;
 
     // Active Thali selection
     const [selectedThaliId, setSelectedThaliId] = useState<"regular" | "desiSpecial" | "paneerSpecial">("regular");
@@ -217,7 +193,7 @@ export function HomemadeSection() {
         const finalInstructions = (instructions !== undefined ? instructions : mealInstructions).trim();
 
         const orderDetails = {
-            date: new Date().toLocaleDateString("en-US", { month: 'short', day: 'numeric', year: 'numeric' }),
+            date: new Date().toLocaleDateString("en-US", { month: 'short', day: 'numeric', year: 'numeric',timeZone:'Asia/Kolkata' }),
             slot: selectedSlot,
             thaliType: thali.id,
             thaliName: thali.name,
@@ -309,7 +285,7 @@ export function HomemadeSection() {
         }
 
         const orderDetails = {
-            date: new Date().toLocaleDateString("en-US", { month: 'short', day: 'numeric', year: 'numeric' }),
+            date: new Date().toLocaleDateString("en-US", { month: 'short', day: 'numeric', year: 'numeric',timeZone:'Asia/Kolkata' }),
             slot: selectedSlot,
             thaliType: isSundayLunch ? 'sundayLunch' : 'sundayDinner',
             thaliName: activeSundayName,
@@ -365,7 +341,7 @@ export function HomemadeSection() {
         handleCustomizedAddToCart(thali as CustomizerThali, cfg.quantity, cfg.extraRoti);
     };
 
-    const formattedDate = state.menuDate ? format(new Date(state.menuDate), 'EEEE, MMM do') : "Today's Menu";
+    const formattedDate = state.menuDate ? format(new Date(state.menuDate.slice(0,10)+'T12:00:00'), 'EEEE, MMM do') : "Today's Menu";
 
     return (
         <div className="w-full max-w-5xl mx-auto px-2.5 sm:px-4 overflow-hidden box-border">

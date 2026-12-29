@@ -58,6 +58,8 @@ interface HomemadeContextType {
     state: HomemadeState;
     refreshMenu: () => void;
     loading: boolean;
+    selectedSlot: 'Lunch' | 'Dinner';
+    setSelectedSlot: (slot:'Lunch'|'Dinner')=>void;
 }
 
 const HomemadeContext = createContext<HomemadeContextType | undefined>(undefined);
@@ -120,10 +122,15 @@ export function HomemadeProvider({ children }: { children: ReactNode }) {
     const [state, setState] = useState<HomemadeState>(defaultState);
     const [loading, setLoading] = useState(true);
 
-    const fetchMenu = async () => {
+    const [selectedSlot,setSelectedSlot]=useState<'Lunch'|'Dinner'>('Lunch');
+    const generation=React.useRef(0);
+    const fetchMenu = async (background=false) => {
+        const request=++generation.current;
         try {
-            setLoading(true);
+            if (!background) setLoading(true);
             const res = await getTodayMenu();
+            if (request!==generation.current) return;
+            if (!res.success) throw new Error('Menu unavailable');
             if (res.success) {
                 const data = res.data;
                 const isSunday = data.isSunday;
@@ -179,7 +186,7 @@ export function HomemadeProvider({ children }: { children: ReactNode }) {
                 setState({
                     dailySabji: sabjiDisplay,
                     price: price,
-                    isAvailable: true, // If API returns, store is open
+                    isAvailable: true,
                     lunchSlotAvailable: data.slots.lunch.isOpen,
                     dinnerSlotAvailable: data.slots.dinner.isOpen,
                     lunchDeliveryCharge: data.slots?.lunch?.deliveryCharge ?? 0,
@@ -231,22 +238,47 @@ export function HomemadeProvider({ children }: { children: ReactNode }) {
             }
         } catch (error) {
             console.error("Failed to fetch homemade menu", error);
-            // Fallback or keep loading state?
-            setState(prev => ({ ...prev, dailySabji: "Unavailable", isAvailable: false }));
+            if (request!==generation.current) return;
+            setState(prev => ({ ...prev, dailySabji: "Unavailable", isAvailable: false, lunchSlotAvailable:false,dinnerSlotAvailable:false }));
         } finally {
-            setLoading(false);
+            if (request===generation.current) setLoading(false);
         }
     };
 
     useEffect(() => {
-        fetchMenu();
+        void fetchMenu();
+        let last=Date.now();
+        const refresh=()=>{
+            if (document.hidden) return;
+            const now=Date.now();
+            // Recheck server-controlled closures and fees on the IST hour.
+            if (now-last>=300000 || Math.floor((now+19800000)/3600000)!==Math.floor((last+19800000)/3600000)) {
+                last=now;
+                void fetchMenu(true);
+            }
+        };
+        const timer=window.setInterval(refresh,15000);
+        document.addEventListener('visibilitychange',refresh);
+        return ()=>{
+            generation.current++;
+            clearInterval(timer);
+            document.removeEventListener('visibilitychange',refresh);
+        };
     }, []);
+
+    const hourIST=new Date(Date.now()+19800000).getUTCHours();
+    const preferDinner=hourIST>=15;
+    useEffect(()=>{
+        const dinner=state.dinnerSlotAvailable && (!state.lunchSlotAvailable || preferDinner);
+        setSelectedSlot(dinner ? 'Dinner' : 'Lunch');
+    },[state.lunchSlotAvailable,state.dinnerSlotAvailable,preferDinner]);
 
     return (
         <HomemadeContext.Provider
             value={{
                 state,
-                refreshMenu: fetchMenu,
+                refreshMenu: () => void fetchMenu(),
+                selectedSlot,setSelectedSlot,
                 loading
             }}
         >
@@ -261,4 +293,22 @@ export function useHomemade() {
         throw new Error("useHomemade must be used within a HomemadeProvider");
     }
     return context;
+}
+
+
+export function useMealDisplay() {
+    const {state,loading,selectedSlot}=useHomemade();
+    const lunch=selectedSlot==='Lunch';
+    const available=Object.values(state.thalis).filter(t=>t.isAvailable);
+    const price=state.isSunday
+        ? (lunch ? state.sundayLunch?.price : state.sundayDinner?.price)
+        : available.length ? Math.min(...available.map(t=>t.price)) : undefined;
+    const ready=!loading && state.isAvailable && !state.isServiceOff && !!price;
+    const lunchOpen=ready && state.lunchSlotAvailable;
+    const dinnerOpen=ready && state.dinnerSlotAvailable;
+    const open=lunch ? lunchOpen : dinnerOpen;
+    return {selectedSlot,open,lunchOpen,dinnerOpen,loading,
+        priceLabel:open ? '₹'+price : '—',
+        status:loading ? 'Checking' : open ? 'Open' : !state.isAvailable ? 'Unavailable' : 'Closed',
+        delivery:lunch ? '11:30 AM–2 PM' : '7:30–10 PM'};
 }
