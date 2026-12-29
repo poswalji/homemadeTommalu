@@ -7,7 +7,7 @@ import { useAuthMe } from "@/hooks/api";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { useSubscriptionPlans } from "@/hooks/api/use-homemade-food";
-import { toast } from "sonner";
+import { subscriptionDetails } from "@/lib/subscription-checkout";
 
 export function SubscriptionPlansSection() {
     const router = useRouter();
@@ -16,24 +16,8 @@ export function SubscriptionPlansSection() {
     const plans = plansData?.data || [];
 
     const handleOrderClick = (plan: any) => {
-        if (!authData?.user) {
-            router.push(`/login?redirect=/#subscription-plans`);
-            return;
-        }
-
-        const orderDetails = {
-            date: new Date().toLocaleDateString("en-US", { month: 'short', day: 'numeric', year: 'numeric' }),
-            slot: plan.planType === 'dinner' ? 'Dinner' : 'Lunch', // Default based on plan type
-            quantity: 1,
-            totalPrice: plan.price || 0,
-            items: [plan.title],
-            isSubscription: true,
-            planName: plan.title,
-            planId: plan._id
-        };
-
-        sessionStorage.setItem("checkoutOrderDetails", JSON.stringify(orderDetails));
-        router.push("/checkout");
+        sessionStorage.setItem("checkoutOrderDetails", JSON.stringify(subscriptionDetails(plan)));
+        router.push(authData?.user ? "/checkout" : "/login?returnUrl=%2Fcheckout");
     };
 
     if (plansLoading) {
@@ -72,7 +56,7 @@ export function SubscriptionPlansSection() {
                         </span>
                     </h2>
                     <p className="text-lg md:text-xl text-stone-600 font-medium leading-relaxed">
-                        Enjoy homemade meals delivered daily. Save time and money with our monthly meal plans.
+                        Enjoy homemade meals delivered daily. Save time and money with our flexible meal plans.
                     </p>
                 </div>
 
@@ -139,7 +123,7 @@ export function SubscriptionPlansSection() {
                                         <h3 className={`text-2xl font-black ${theme.text} mb-3 leading-tight`}>{plan.title}</h3>
                                         <div className="flex items-baseline gap-1.5">
                                             <span className="text-4xl font-extrabold text-stone-900">₹{plan.price}</span>
-                                            <span className="text-stone-500 font-semibold text-sm uppercase tracking-wider">/ month</span>
+                                            <span className="text-stone-500 font-semibold text-sm uppercase tracking-wider">/ {plan.duration || 30} days</span>
                                         </div>
                                     </div>
 

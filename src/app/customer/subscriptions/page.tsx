@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useState } from 'react';
-import { useMySubscriptions, useSubmitPauseRequest } from '@/hooks/api/use-homemade-food';
+import { subscriptionDetails } from '@/lib/subscription-checkout';
+import { useSubscriptionPlans, useMySubscriptions, useSubmitPauseRequest } from '@/hooks/api/use-homemade-food';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { CalendarDays, Utensils, Clock, CheckCircle2, AlertCircle, PauseCircle } from 'lucide-react';
@@ -15,6 +16,10 @@ import { toast } from 'sonner';
 
 export default function MySubscriptionsPage() {
     const { data: subscriptionsData, isLoading } = useMySubscriptions();
+    const { data: plansData } = useSubscriptionPlans();
+    const plans = plansData?.data || [];
+    const [renewal, setRenewal] = useState<any>(null);
+    const today = new Date(Date.now() + 19800000).toISOString().slice(0,10);
     const submitPauseMutation = useSubmitPauseRequest();
     const router = useRouter();
     const subscriptions = subscriptionsData?.data || [];
@@ -60,7 +65,7 @@ export default function MySubscriptionsPage() {
         <div className="container mx-auto p-4 max-w-4xl min-h-screen pb-20">
             <div className="flex justify-between items-center mb-6">
                 <h1 className="text-2xl font-bold text-gray-800">My Subscriptions</h1>
-                <Button onClick={() => router.push('/homemade')} variant="outline">
+                <Button onClick={() => router.push('/#subscription-plans')} variant="outline">
                     Browse Plans
                 </Button>
             </div>
@@ -73,7 +78,7 @@ export default function MySubscriptionsPage() {
                         Enjoy daily homemade meals delivered to your doorstep. Subscribe to a plan today!
                     </p>
                     <Button
-                        onClick={() => router.push('/homemade')}
+                        onClick={() => router.push('/#subscription-plans')}
                         className="bg-orange-600 hover:bg-orange-700 text-white"
                     >
                         View Plans
@@ -98,7 +103,7 @@ export default function MySubscriptionsPage() {
                                                 ${sub.status === 'pending' ? 'bg-yellow-100 text-yellow-700 hover:bg-yellow-100' : ''}
                                                 capitalize
                                             `}>
-                                                {sub.status}
+                                                {sub.status === 'active' && sub.startDate.slice(0,10) > today ? 'Scheduled' : sub.status}
                                             </Badge>
                                         </div>
                                         <p className="text-gray-500 text-sm">ID: {sub._id.slice(-8).toUpperCase()}</p>
@@ -107,6 +112,10 @@ export default function MySubscriptionsPage() {
                                         <div>
                                             <p className="text-2xl font-bold text-orange-600">₹{sub.price}</p>
                                             <p className="text-sm text-gray-500">for {sub.duration} days</p>
+                                        {sub.paymentStatus && <p className="text-xs text-gray-600">{sub.paymentStatus === 'refund_required' ? 'Refund pending' : sub.paymentStatus === 'paid' ? 'Paid' : 'Payment pending'}</p>}
+                                        {sub.renewedBy ? <p className="mt-2 text-sm">Renewal submitted</p> :
+                                            ['active','expired','completed'].includes(sub.status) && sub.startDate.slice(0,10) <= today &&
+                                            <Button className="mt-3 bg-orange-600 hover:bg-orange-700" onClick={() => setRenewal(sub)}>Renew plan</Button>}
                                         </div>
                                         {sub.status === 'active' && (
                                             <Button size="sm" variant="outline" onClick={() => handleOpenPauseModal(sub._id)} className="mt-4 border-orange-200 text-orange-700 hover:bg-orange-50 w-full">
@@ -124,7 +133,7 @@ export default function MySubscriptionsPage() {
                                         <div>
                                             <p className="text-xs text-gray-500 uppercase font-semibold">Details</p>
                                             <p className="font-medium text-gray-700 capitalize">
-                                                {sub.planType} Plan • {sub.quantity} Tiffin(s)
+                                                {sub.planType === 'both' ? 'Lunch + Dinner' : sub.planType} Plan • {sub.quantity} Tiffin(s)
                                             </p>
                                         </div>
                                     </div>
@@ -135,7 +144,7 @@ export default function MySubscriptionsPage() {
                                         <div>
                                             <p className="text-xs text-gray-500 uppercase font-semibold">Duration</p>
                                             <p className="font-medium text-gray-700">
-                                                {format(new Date(sub.startDate), 'MMM dd')} - {format(new Date(sub.endDate), 'MMM dd, yyyy')}
+                                                {format(new Date(sub.startDate.slice(0,10) + 'T12:00:00'), 'MMM dd')} - {format(new Date(sub.endDate.slice(0,10) + 'T12:00:00'), 'MMM dd, yyyy')}
                                             </p>
                                         </div>
                                     </div>
@@ -150,9 +159,8 @@ export default function MySubscriptionsPage() {
                                         )}
                                     </div>
                                     <p>
-                                        {sub.status === 'active'
-                                            ? "Your subscription is active. Meals will be delivered according to your plan timing."
-                                            : "Your subscription request is currently pending approval from the kitchen."}
+                                        {sub.status === 'active' ? (sub.startDate.slice(0,10) > today ? 'Your next plan is scheduled.' : 'Your plan is active.') :
+                                            sub.status === 'pending' ? 'Awaiting kitchen approval.' : 'Plan ' + sub.status + '.'}
                                     </p>
                                 </div>
 
@@ -178,6 +186,29 @@ export default function MySubscriptionsPage() {
             )}
 
             {/* Pause Request Modal */}
+            <Dialog open={!!renewal} onOpenChange={open => { if (!open) setRenewal(null); }}>
+                <DialogContent className="max-w-sm max-h-[85vh] overflow-y-auto">
+                    <DialogHeader>
+                        <DialogTitle>Renew your {renewal?.planType === 'both' ? 'lunch + dinner' : renewal?.planType} plan</DialogTitle>
+                        <DialogDescription>
+                            {renewal && renewal.endDate.slice(0,10) >= today
+                                ? 'Your current plan runs through ' + renewal.endDate.slice(0,10) + '. Your next plan starts the following day or on approval, whichever comes later.'
+                                : 'Your renewed plan starts on approval.'} Choose a duration to review delivery details and payment.
+                        </DialogDescription>
+                    </DialogHeader>
+                    {plans.filter(p => p.planType === renewal?.planType).map(p => (
+                        <button key={p._id} className="rounded-xl border border-orange-200 p-4 text-left hover:bg-orange-50"
+                            onClick={() => {
+                                sessionStorage.setItem('checkoutOrderDetails', JSON.stringify(subscriptionDetails(p, renewal)));
+                                router.push('/checkout');
+                            }}>
+                            <strong className="block">{p.title} · {p.duration || 30} days</strong>
+                            <span>₹{p.price * (renewal?.quantity || 1)} total · ₹{(p.price / ((p.duration || 30) * (p.planType === 'both' ? 2 : 1))).toFixed(2)} per meal</span>
+                        </button>
+                    ))}
+                    {!plans.some(p => p.planType === renewal?.planType) && <p>No matching plans are available right now.</p>}
+                </DialogContent>
+            </Dialog>
             <Dialog open={isPauseModalOpen} onOpenChange={setIsPauseModalOpen}>
                 <DialogContent>
                     <DialogHeader>

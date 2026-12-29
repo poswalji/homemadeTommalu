@@ -64,7 +64,7 @@ export function AddManualSubscriptionModal({
   const [quantity, setQuantity] = useState<number>(1);
   const [rotiPreference, setRotiPreference] = useState('4 Roti (Standard)');
   const [deliverySequence, setDeliverySequence] = useState<number | string>(0);
-  const [price, setPrice] = useState<number | string>(2400);
+  const [price, setPrice] = useState<number | string>('');
 
   const [paymentMethod, setPaymentMethod] = useState('whatsapp_upi');
   const [paymentStatus, setPaymentStatus] = useState('paid');
@@ -86,21 +86,14 @@ export function AddManualSubscriptionModal({
 
   // Auto-calculate suggested price when planType or duration changes
   useEffect(() => {
-    const baseDailyRate = planType === 'both' ? 150 : 80;
-    const mealsPerDay = planType === 'both' ? 2 : 1;
-    // Standard rates: 30 days: Lunch ₹2,400 (₹80/meal), Both ₹4,500 (₹75/meal)
-    let autoPrice = 2400;
-    if (planType === 'both') {
-      autoPrice = duration === 30 ? 4500 : duration * 150;
-    } else {
-      autoPrice = duration === 30 ? 2400 : duration * 80;
-    }
-    setPrice(autoPrice * quantity);
-  }, [planType, duration, quantity]);
+    const plan = plans.find(p => p.planType === planType && (p.duration || 30) === duration);
+    setPrice(plan ? plan.price * quantity : '');
+  }, [planType, duration, quantity, plans]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (!(Number(price) > 0)) { toast.error('Enter the agreed plan price'); return; }
     if (!customerName.trim()) {
       toast.error('Customer name is required (ग्राहक का नाम लिखें)');
       return;
@@ -135,7 +128,7 @@ export function AddManualSubscriptionModal({
         startDate: startDate,
         quantity: Number(quantity) || 1,
         rotiPreference,
-        price: Number(price) || (planType === 'both' ? 4500 : 2400),
+        price: Number(price),
         paymentMethod,
         paymentStatus,
         deliverySequence: Number(deliverySequence) || 0,
@@ -397,7 +390,7 @@ export function AddManualSubscriptionModal({
                   अवधि (Duration)
                 </Label>
                 <div className="flex items-center gap-1 mt-1">
-                  {[7, 15, 30].map((d) => (
+                  {[3, 7, 15, 30].map((d) => (
                     <button
                       key={d}
                       type="button"

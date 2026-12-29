@@ -26,6 +26,7 @@ export interface Subscription {
 }
 
 export interface SubscriptionPlan {
+    duration?: number;
     _id: string;
     planType: 'lunch' | 'dinner' | 'both';
     title: string;
