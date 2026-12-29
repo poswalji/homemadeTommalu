@@ -1,75 +1,18 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useMealDisplay } from "@/context/homemade-context";
 import { motion } from "framer-motion";
-import { ShoppingBag, Flame, IndianRupee, Clock } from "lucide-react";
-import { usePublicStats } from "@/hooks/api/use-public";
+import { ShoppingBag, Flame, Clock } from "lucide-react";
+
 import { Skeleton } from "@/components/ui/skeleton";
 
 export function StatsSection() {
-  const { data: statsData, isLoading } = usePublicStats();
-  const [mounted, setMounted] = useState(false);
-  const [currentTime, setCurrentTime] = useState(new Date());
-
-  useEffect(() => {
-    setMounted(true);
-    const timer = setInterval(() => setCurrentTime(new Date()), 60000);
-    return () => clearInterval(timer);
-  }, []);
-
-  // Time logic
-  let mealContext = "Lunch";
-  let platesLeft = 20;
-
-  if (mounted) {
-    const hours = currentTime.getHours();
-    const minutes = currentTime.getMinutes();
-    const totalMinutes = hours * 60 + minutes;
-
-    if (totalMinutes >= 10 * 60 && totalMinutes < 15 * 60) {
-      mealContext = "Lunch";
-      platesLeft = Math.max(3, 25 - Math.floor((totalMinutes - 10 * 60) / 15));
-    } else if (totalMinutes >= 17 * 60 && totalMinutes < 22 * 60) {
-      mealContext = "Dinner";
-      platesLeft = Math.max(3, 25 - Math.floor((totalMinutes - 17 * 60) / 15));
-    } else if (totalMinutes >= 15 * 60 && totalMinutes < 17 * 60) {
-      mealContext = "Dinner"; // upcoming
-      platesLeft = 25;
-    } else {
-      mealContext = "Lunch"; // upcoming
-      platesLeft = 25;
-    }
-  }
-
-  // Use API data if available, otherwise use defaults
-  // We use type assertion to safely access potentially unmapped fields
-  const todayOrders = (statsData?.data as any)?.todayOrders || "40+";
-
+  const {lunchOpen,dinnerOpen,loading:isLoading}=useMealDisplay();
   const stats = [
-    {
-      icon: <ShoppingBag className="h-8 w-8" />,
-      value: todayOrders,
-      label: mounted ? `${mealContext} Orders Today` : "Orders Today",
-      highlight: false,
-    },
-    {
-      icon: <Flame className="h-8 w-8" />,
-      value: mounted ? platesLeft : 20,
-      label: "Plates Left",
-      highlight: true,
-    },
-    {
-      icon: <IndianRupee className="h-8 w-8" />,
-      value: "₹99",
-      label: "Today's Meal",
-      highlight: false,
-    },
-    {
-      icon: <Clock className="h-8 w-8" />,
-      value: "2",
-      label: "Slots (Lunch/Dinner)",
-      highlight: false,
-    },
+    {icon:<ShoppingBag className="h-8 w-8"/>, value:lunchOpen?'Open':'Closed',label:'Lunch orders',highlight:false},
+    {icon:<Clock className="h-8 w-8"/>,value:'11:30 AM–2 PM',label:'Lunch delivery',highlight:false},
+    {icon:<Flame className="h-8 w-8"/>,value:dinnerOpen?'Open':'Closed',label:'Dinner orders',highlight:false},
+    {icon:<Clock className="h-8 w-8"/>,value:'7:30–10 PM',label:'Dinner delivery',highlight:false}
   ];
 
   return (
@@ -89,7 +32,7 @@ export function StatsSection() {
             Today on <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-600 to-red-600">Tommalu</span>
           </h2>
           <p className="text-gray-600 max-w-2xl mx-auto text-lg leading-relaxed">
-            Fresh homemade meals prepared daily. Limited plates available for each slot.
+            Delivery times are shown in Indian Standard Time.
           </p>
         </motion.div>
 
