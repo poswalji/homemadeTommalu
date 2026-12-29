@@ -242,9 +242,6 @@ export function HomemadeSection() {
     // Handle Add to Cart from Direct Card / Bottom bar
     const handleCustomizedAddToCart = (thali: CustomizerThali, qty: number, extraRoti: number, instructions?: string) => {
         const extraRotiPriceUnit = state.extraRotiPrice || 10;
-        const unitItemPrice = thali.price + (extraRoti * extraRotiPriceUnit);
-        const rotiLabel = extraRoti > 0 ? ` (+${extraRoti} Extra Roti)` : "";
-
         // Keep local state in sync
         setThaliConfig(prev => ({
             ...prev,
@@ -252,15 +249,18 @@ export function HomemadeSection() {
         }));
 
         for (let i = 0; i < qty; i++) {
+            // Customizer extras are per order. Only the first plate carries them.
+            const extras = i === 0 ? extraRoti : 0;
+            const rotiLabel = extras ? ` (+${extras} Extra Roti)` : "";
             addToCart({
-                id: `thali-${thali.id}-${selectedSlot.toLowerCase()}${extraRoti > 0 ? `-r${extraRoti}` : ""}`,
+                id: `thali-${thali.id}-${selectedSlot.toLowerCase()}${extras > 0 ? `-r${extras}` : ""}`,
                 name: `${thali.name}${rotiLabel} (${selectedSlot})`,
-                price: unitItemPrice,
+                price: thali.price + extras * extraRotiPriceUnit,
                 image: thali.image || "/thali-regular.jpg"
             });
         }
 
-        toast.success(`Added ${qty > 1 ? `${qty}x ` : ""}${thali.name}${rotiLabel} to cart!`);
+        toast.success(`Added ${qty > 1 ? `${qty}x ` : ""}${thali.name}${extraRoti ? ` (+${extraRoti} Extra Roti)` : ""} to cart!`);
     };
 
     // Sunday specific state

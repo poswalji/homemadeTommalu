@@ -1,5 +1,7 @@
 "use client";
 
+import { useApp } from "@/context/app-context";
+import { apiClient } from "@/lib/axios";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ordersKeys } from "@/config/query.config";
@@ -53,9 +55,10 @@ export default function CheckoutPage() {
     const router = useRouter();
     const idempotencyKeyRef = useRef<string>("");
 
-    useEffect(() => {
-        idempotencyKeyRef.current = `order-${Date.now()}-${Math.floor(Math.random() * 10000)}`;
-    }, []);
+    const { state, clearCart } = useApp();
+    const [pendingGateway, setPendingGateway] = useState("");
+
+    const inFlight = useRef(false);
     const { data: authData } = useAuthMe();
     const user = authData?.user;
     const { data: myOrdersData } = useMyOrders({ refetchInterval: 0 });
@@ -76,6 +79,10 @@ export default function CheckoutPage() {
         if (storedOrder) {
             try {
                 const parsed = JSON.parse(storedOrder);
+                parsed.checkoutKey ||= crypto.randomUUID();
+                idempotencyKeyRef.current = parsed.checkoutKey;
+                setPendingGateway(parsed.pendingGateway || "");
+                sessionStorage.setItem("checkoutOrderDetails", JSON.stringify(parsed));
                 setOrderDetails(parsed);
                 if (parsed.specialInstructions) {
                     setSpecialInstructions(parsed.specialInstructions);
@@ -89,28 +96,48 @@ export default function CheckoutPage() {
         }
         setIsLoading(false);
     }, [router]);
+    function saveCheckout(details: any) {
+        sessionStorage.setItem("checkoutOrderDetails", JSON.stringify(details));
+        setOrderDetails(details);
+    }
+
+    function showPriceChange(error: any) {
+        const quote = error.response?.data?.quote;
+        if (!quote) return;
+        saveCheckout({ ...orderDetails, itemsTotal: quote.itemsTotal,
+            deliveryCharge: quote.deliveryCharge, totalPrice: quote.finalPrice });
+        if (!useTokens) setAppliedDiscount(quote.discountAmount);
+    }
+
+    function completeMeal() {
+        if (orderDetails.cartSnapshot === JSON.stringify(state.cart)) clearCart();
+        toast.success("Order placed successfully!");
+        queryClient.invalidateQueries({ queryKey: ordersKeys.my() });
+        sessionStorage.removeItem("checkoutOrderDetails");
+        router.replace("/customer/orders");
+    }
 
     const placeOrderMutation = useMutation({
         mutationFn: placeHomemadeOrder,
         onSuccess: (res: any) => {
             if (res?.success) {
-                toast.success("Order placed successfully!");
-                queryClient.invalidateQueries({ queryKey: ordersKeys.my() });
-                sessionStorage.removeItem("checkoutOrderDetails");
-                router.push("/customer/orders");
+                completeMeal();
             } else {
                 toast.error(res?.message || "Failed to place order");
             }
         },
         onError: (error: any) => {
+            showPriceChange(error);
             console.error("Order failed", error);
             const msg = error.response?.data?.message || "Failed to place order";
             toast.error(msg);
-        }
+        },
+        onSettled: () => { setIsProcessingPayment(false); inFlight.current = false; },
     });
 
     const submitSubscriptionMutation = useMutation({
         mutationFn: submitSubscription,
+        onSettled: () => { setIsProcessingPayment(false); inFlight.current = false; },
         onSuccess: (res: any) => {
             if (res?.success) {
                 toast.success("Subscription request sent successfully!");
@@ -531,6 +558,29 @@ export default function CheckoutPage() {
         );
     };
 
+    const recoverMeal = (gatewayId: string) => {
+        placeOrderMutation.mutate({ idempotencyKey: idempotencyKeyRef.current,
+            razorpayOrderId: gatewayId, paymentMethod: "online" });
+    };
+
+    if (pendingGateway) {
+        return <main className="max-w-md mx-auto p-6 mt-12 space-y-4">
+            <h1 className="text-xl font-bold">Check your payment</h1>
+            <p>If money was debited, do not pay again. Check below to finish your order.
+                If it stays pending, share this reference with Tommalu.</p>
+            <code className="block break-all">{pendingGateway}</code>
+            <button className="bg-orange-600 text-white rounded-xl p-3 w-full" disabled={isSubmitting}
+                onClick={() => recoverMeal(pendingGateway)}>Check payment and finish order</button>
+            <button className="underline p-3" disabled={isSubmitting} onClick={() => {
+                if (!window.confirm("Only continue if payment was cancelled and no money was debited.")) return;
+                const checkoutKey = crypto.randomUUID();
+                idempotencyKeyRef.current = checkoutKey;
+                saveCheckout({ ...orderDetails, pendingGateway: undefined, checkoutKey });
+                setPendingGateway("");
+            }}>I cancelled without paying</button>
+        </main>;
+    }
+
     const handleConfirm = async () => {
         const effectiveArea = area || detectAreaFromText(address) || "Nims";
         const cleanName = (name || "").trim();
@@ -555,6 +605,18 @@ export default function CheckoutPage() {
         // Persist used details in localStorage immediately for future 1-click checkout
         persistAddressOnOrder(cleanAddress, effectiveArea, locationLink);
 
+        if (inFlight.current) return;
+        const meal = {
+            customerName: cleanName, mobileNumber: cleanPhone, customerEmail: user?.email || "",
+            area: effectiveArea, customAddress: cleanAddress, quantity: orderDetails.quantity,
+            thaliType: orderDetails.thaliType, lines: orderDetails.lines,
+            extraRotiCount: orderDetails.extraRotiCount || 0,
+            specialInstructions: specialInstructions || orderDetails.specialInstructions || "",
+            slot: orderDetails.slot, itemsTotal, deliveryCharge, locationLink,
+            promoCode: appliedDiscount > 0 ? couponCode : undefined, useTokens,
+            idempotencyKey: idempotencyKeyRef.current,
+            expectedPaise: Math.round(finalAmountToPay * 100)
+        };
         // STEP 2: Online Payment via Razorpay Standard Checkout
         if (paymentMethod === "online" && finalAmountToPay > 0) {
             const amountInPaise = Math.round(finalAmountToPay * 100);
@@ -569,6 +631,7 @@ export default function CheckoutPage() {
                 return;
             }
 
+            inFlight.current = true;
             setIsProcessingPayment(true);
 
             try {
@@ -576,17 +639,22 @@ export default function CheckoutPage() {
                 const isLoaded = await loadRazorpayScript();
                 if (!isLoaded || typeof (window as any).Razorpay === "undefined") {
                     toast.error("Failed to load Razorpay payment gateway. Please check your connection.");
+                    inFlight.current = false;
                     setIsProcessingPayment(false);
                     return;
                 }
 
-                // STEP 1: Call Backend to Create Order (POST /api/create-order)
-                const rzpOrder = await paymentApi.createRazorpayOrder({
-                    amount: amountInPaise,
-                    currency: "INR",
-                    receipt: `rcpt_${Date.now()}`,
-                });
-
+                const rzpOrder = isSubscription
+                    ? await paymentApi.createRazorpayOrder({ amount: amountInPaise, currency: "INR", receipt: `rcpt_${Date.now()}` })
+                    : (await apiClient.post("/homemade/prepare", meal)).data;
+                if (rzpOrder?.recover) {
+                    saveCheckout({ ...orderDetails, pendingGateway: rzpOrder.order_id });
+                    setPendingGateway(rzpOrder.order_id);
+                    setIsProcessingPayment(false);
+                    inFlight.current = false;
+                    return;
+                }
+                if (rzpOrder?.completed) { completeMeal(); return; }
                 if (!rzpOrder || !rzpOrder.order_id) {
                     throw new Error(rzpOrder?.message || "Failed to create payment order");
                 }
@@ -650,6 +718,11 @@ export default function CheckoutPage() {
                         },
                     },
                     handler: async function (response: any) {
+                        if (!isSubscription) {
+                            setPendingGateway(rzpOrder.order_id);
+                            recoverMeal(rzpOrder.order_id);
+                            return;
+                        }
                         const { razorpay_payment_id, razorpay_order_id, razorpay_signature } = response;
                         toast.loading("Verifying payment...", { id: "razorpay-verification" });
 
@@ -684,47 +757,25 @@ export default function CheckoutPage() {
                                         razorpayOrderId: razorpay_order_id,
                                     };
                                     submitSubscriptionMutation.mutate(payload);
-                                } else {
-                                    const payload = {
-                                        customerName: cleanName,
-                                        mobileNumber: cleanPhone,
-                                        customerEmail: user?.email || '',
-                                        area: effectiveArea,
-                                        customAddress: cleanAddress,
-                                        quantity: orderDetails.quantity,
-                                        thaliType: orderDetails.thaliType || 'regular',
-                                        thaliName: orderDetails.thaliName || 'Regular Thali',
-                                        extraRotiCount: orderDetails.extraRotiCount || 0,
-                                        specialInstructions: specialInstructions || orderDetails.specialInstructions || '',
-                                        slot: orderDetails.slot,
-                                        items: orderDetails.items,
-                                        itemsTotal: itemsTotal,
-                                        deliveryCharge: deliveryCharge,
-                                        totalPrice: itemsTotal,
-                                        locationLink: locationLink,
-                                        promoCode: appliedDiscount > 0 ? couponCode : undefined,
-                                        useTokens: useTokens,
-                                        idempotencyKey: idempotencyKeyRef.current,
-                                        paymentMethod: 'online',
-                                        razorpayPaymentId: razorpay_payment_id,
-                                        razorpayOrderId: razorpay_order_id,
-                                    };
-                                    placeOrderMutation.mutate(payload);
                                 }
                             } else {
                                 toast.error(verifyResult.message || "Payment verification failed", { id: "razorpay-verification" });
+                                inFlight.current = false;
                                 setIsProcessingPayment(false);
                             }
                         } catch (err: any) {
                             console.error("Signature verification error:", err);
                             const errMsg = err.response?.data?.message || "Payment verification failed. Please contact support.";
                             toast.error(errMsg, { id: "razorpay-verification" });
+                            inFlight.current = false;
                             setIsProcessingPayment(false);
                         }
                     },
                     modal: {
                         ondismiss: function () {
-                            toast.info("Payment cancelled. You can retry or choose Cash on Delivery.");
+                            toast.info("Payment window closed. Check payment status before retrying.");
+                            if (!isSubscription) setPendingGateway(rzpOrder.order_id);
+                            inFlight.current = false;
                             setIsProcessingPayment(false);
                         }
                     }
@@ -739,14 +790,21 @@ export default function CheckoutPage() {
                         response.error?.reason ||
                         "Payment processing failed";
                     toast.error(`Payment failed: ${errMsg}`);
+                    inFlight.current = false;
                     setIsProcessingPayment(false);
                 });
 
+                if (!isSubscription) {
+                    saveCheckout({ ...orderDetails, pendingGateway: rzpOrder.order_id });
+                    setPendingGateway(rzpOrder.order_id);
+                }
                 razorpayInstance.open();
             } catch (err: any) {
+                showPriceChange(err);
                 console.error("Failed to start payment:", err);
                 const errMsg = err.response?.data?.message || err.message || "Failed to start payment";
                 toast.error(errMsg);
+                inFlight.current = false;
                 setIsProcessingPayment(false);
             }
             return;
@@ -771,30 +829,8 @@ export default function CheckoutPage() {
             };
             submitSubscriptionMutation.mutate(payload);
         } else {
-            const payload = {
-                customerName: cleanName,
-                mobileNumber: cleanPhone,
-                customerEmail: user?.email || '',
-                area: effectiveArea,
-                customAddress: cleanAddress,
-                quantity: orderDetails.quantity,
-                thaliType: orderDetails.thaliType || 'regular',
-                thaliName: orderDetails.thaliName || 'Regular Thali',
-                extraRotiCount: orderDetails.extraRotiCount || 0,
-                specialInstructions: specialInstructions || orderDetails.specialInstructions || '',
-                slot: orderDetails.slot,
-                items: orderDetails.items,
-                itemsTotal: itemsTotal,
-                deliveryCharge: deliveryCharge,
-                totalPrice: itemsTotal,
-                locationLink: locationLink,
-                promoCode: appliedDiscount > 0 ? couponCode : undefined,
-                useTokens: useTokens,
-                idempotencyKey: idempotencyKeyRef.current,
-                paymentMethod: 'cash_on_delivery',
-            };
-
-            placeOrderMutation.mutate(payload);
+            inFlight.current = true;
+            placeOrderMutation.mutate({ ...meal, paymentMethod: "cash_on_delivery" });
         }
     };
 
@@ -1652,3 +1688,4 @@ export default function CheckoutPage() {
         </div>
     );
 }
+
