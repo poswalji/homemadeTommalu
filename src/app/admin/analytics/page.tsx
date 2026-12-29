@@ -3,13 +3,13 @@
 import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useDashboardAnalytics, useOrderAnalytics } from '@/hooks/api';
-import { Button } from '@/components/ui/button';
+import { SalesReport } from '@/components/admin/SalesReport';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Chart } from '@/components/ui/chart';
 import { 
-  BarChart3, DollarSign, ShoppingBag, Users, Calendar, Download, Utensils,
+  BarChart3, DollarSign, ShoppingBag, Users, Calendar, Utensils,
   TrendingDown, TrendingUp, AlertCircle, CheckCircle2, Repeat
 } from 'lucide-react';
 
@@ -41,10 +41,7 @@ export default function AnalyticsPage() {
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Homemade Analytics</h1>
           <p className="text-gray-600 mt-2 text-sm">Comprehensive homemade food insights</p>
         </div>
-        <Button variant="outline" size="sm">
-          <Download className="w-4 h-4 mr-2" />
-          Export Report
-        </Button>
+
       </div>
 
       {/* Date Range Filter */}
@@ -94,6 +91,7 @@ export default function AnalyticsPage() {
         </CardContent>
       </Card>
 
+      <SalesReport {...dateRange} />
       {/* Primary Financial Overview */}
       <h2 className="text-xl font-bold text-gray-800 mt-8 mb-4">Financial Overview</h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 md:gap-6">

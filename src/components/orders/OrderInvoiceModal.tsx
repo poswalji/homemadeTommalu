@@ -1,5 +1,6 @@
 'use client';
 
+import { discountRows } from '@/components/admin/DiscountBreakdown';
 import React, { useState } from 'react';
 import {
   Printer,
@@ -136,7 +137,9 @@ export function OrderInvoiceModal({
   const itemsSubtotal = items.reduce((sum: number, it: any) => sum + it.total, 0);
   const deliveryCharge = Number(order.deliveryCharge) || 0;
   const discount = Number(order.discount) || 0;
-  const grandTotal = Number(order.total || order.finalAmount || order.finalPrice || (itemsSubtotal + deliveryCharge - discount));
+  const savings = discountRows(order);
+  if (!savings.length && discount > 0) savings.push(['Discount', discount]);
+  const grandTotal = Number(order.total ?? order.finalAmount ?? order.finalPrice ?? (itemsSubtotal + deliveryCharge - discount));
   const subtotal = itemsSubtotal > 0 ? itemsSubtotal : grandTotal - deliveryCharge + discount;
 
   const paymentMethod = (order.paymentMethod || 'cash_on_delivery').replace(/_/g, ' ').toUpperCase();
@@ -291,7 +294,7 @@ export function OrderInvoiceModal({
     text += `━━━━━━━━━━━━━━━━━━━━━━\n`;
     text += `Subtotal: ₹${subtotal.toFixed(2)}\n`;
     text += `Delivery Fee: ${deliveryCharge > 0 ? `₹${deliveryCharge.toFixed(2)}` : 'FREE'}\n`;
-    if (discount > 0) text += `Discount: -₹${discount.toFixed(2)}\n`;
+    for (const [label,value] of savings) text += label + ' ' + (value == null ? 'Amount unavailable' : '-₹' + value.toFixed(2)) + '\n';
     text += `*GRAND TOTAL: ₹${grandTotal.toFixed(2)}*\n`;
     text += `*Payment:* ${paymentMethod} (${isPaid ? '✅ PAID' : '⏳ COLLECT CASH'})\n`;
     if (specialInstructions) {
@@ -532,12 +535,12 @@ export function OrderInvoiceModal({
                     <span>Delivery Charge:</span>
                     <span>{deliveryCharge > 0 ? `₹${deliveryCharge.toFixed(2)}` : 'FREE'}</span>
                   </div>
-                  {discount > 0 && (
-                    <div className="flex justify-between text-emerald-700">
-                      <span>Discount:</span>
-                      <span>-₹{discount.toFixed(2)}</span>
-                    </div>
-                  )}
+                  {savings.map(([label,value]) => (
+                      <div key={label} className="flex justify-between gap-2 text-emerald-700">
+                        <span className="break-all">{label}</span>
+                        <span>{value == null ? 'Amount unavailable' : '-₹' + value.toFixed(2)}</span>
+                      </div>
+                    ))}
                   <div className="flex justify-between font-extrabold text-sm pt-1 border-t border-stone-400 text-stone-900">
                     <span>TOTAL AMOUNT:</span>
                     <span>₹{grandTotal.toFixed(2)}</span>
@@ -749,12 +752,12 @@ export function OrderInvoiceModal({
                         {deliveryCharge > 0 ? `₹${deliveryCharge.toFixed(2)}` : 'FREE'}
                       </span>
                     </div>
-                    {discount > 0 && (
-                      <div className="flex justify-between text-emerald-700">
-                        <span>Discount Coupon:</span>
-                        <span className="font-mono">-₹{discount.toFixed(2)}</span>
+                    {savings.map(([label,value]) => (
+                      <div key={label} className="flex justify-between gap-2 text-emerald-700">
+                        <span className="break-all">{label}</span>
+                        <span>{value == null ? 'Amount unavailable' : '-₹' + value.toFixed(2)}</span>
                       </div>
-                    )}
+                    ))}
                     <div className="pt-2 border-t-2 border-stone-300 flex justify-between items-center text-stone-900">
                       <span className="text-sm font-bold uppercase tracking-wide">Grand Total:</span>
                       <span className="text-xl font-black text-orange-600 font-mono">
