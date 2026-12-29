@@ -50,6 +50,8 @@ export interface DispatchStatistics {
 }
 
 export interface AreaClusterItem {
+  lunchRider?: string | null;
+  dinnerRider?: string | null;
   _id: string;
   name: string;
   displayName: string;
@@ -139,8 +141,8 @@ export const dispatchApi = {
   },
 
   // 6. Area Cluster Management
-  getAreas: async () => {
-    const response = await apiClient.get('/delivery-boys/areas');
+  getAreas: async (date?: string) => {
+    const response = await apiClient.get('/delivery-boys/areas',{params:{date}});
     return response.data;
   },
 
@@ -157,6 +159,8 @@ export const dispatchApi = {
   },
 
   updateArea: async (id: string, data: Partial<{
+    lunchRider: string | null;
+    dinnerRider: string | null;
     name: string;
     displayName: string;
     deliveryLocations: string[];

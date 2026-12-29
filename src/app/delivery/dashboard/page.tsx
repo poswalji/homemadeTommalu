@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { 
   Phone, 
@@ -57,6 +57,7 @@ type Order = {
   source?: string;
   isSubscription?: boolean;
   collectionAmount?: number;
+  cashHandedOver?: boolean;
   finalPrice?: number;
   failureReason?: string;
   stopNumber?: number;
@@ -103,6 +104,8 @@ export default function DeliveryDashboard() {
   const [failureReason, setFailureReason] = useState("");
   const [customReason, setCustomReason] = useState("");
 
+  const fetchId = useRef(0);
+  const updating = useRef(false);
   useEffect(() => {
     if (typeof window === "undefined") return;
 
@@ -123,9 +126,17 @@ export default function DeliveryDashboard() {
 
     setIsChecking(false);
     fetchOrders(token);
+    const refresh = () => {
+      if (!document.hidden && !updating.current && localStorage.getItem("deliveryToken") === token)
+        void fetchOrders(token,true);
+    };
+    const timer = window.setInterval(refresh,30000);
+    document.addEventListener("visibilitychange",refresh);
+    return ()=>{ ++fetchId.current; clearInterval(timer); document.removeEventListener("visibilitychange",refresh); };
   }, [router]);
 
   async function fetchOrders(token: string, isRefresh = false) {
+    const id=++fetchId.current;
     try {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
@@ -139,8 +150,9 @@ export default function DeliveryDashboard() {
 
       const data = await res.json();
 
+      if (id!==fetchId.current) return;
       if (!res.ok) {
-        if (res.status === 401) {
+        if (res.status === 401 || res.status === 403) {
           localStorage.removeItem("deliveryToken");
           localStorage.removeItem("deliveryUser");
           router.replace("/delivery/login");
@@ -160,10 +172,9 @@ export default function DeliveryDashboard() {
         setFinancials(data.financials);
       }
     } catch (err: any) {
-      setError(err.message || "Could not load delivery orders");
+      if (id===fetchId.current) setError(err.message || "Could not load delivery orders");
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (id===fetchId.current) { setLoading(false); setRefreshing(false); }
     }
   }
 
@@ -188,7 +199,9 @@ export default function DeliveryDashboard() {
       return;
     }
 
+    if (updating.current) return;
     try {
+      updating.current=true;
       setActionLoadingId(orderId);
       const res = await fetch(`${API_BASE_URL}/orders/delivery/${orderId}/status`, {
         method: "PUT",
@@ -205,6 +218,7 @@ export default function DeliveryDashboard() {
       const data = await res.json();
 
       if (!res.ok) {
+        await fetchOrders(token,true);
         throw new Error(data.message || "Failed to update status");
       }
 
@@ -221,6 +235,7 @@ export default function DeliveryDashboard() {
     } catch (err: any) {
       alert(err.message || "Could not update status. Please try again.");
     } finally {
+      updating.current=false;
       setActionLoadingId(null);
     }
   };
@@ -283,7 +298,7 @@ export default function DeliveryDashboard() {
       const isFailedOrCancelled = st === "failed" || st === "cancelled" || st === "rejected";
       const amt = Number(o.collectionAmount ?? o.finalPrice ?? 0);
 
-      if (isCOD) {
+      if (isCOD && !o.cashHandedOver) {
         if (isDelivered) {
           cashCollected += amt;
           codDelivered++;
@@ -306,7 +321,7 @@ export default function DeliveryDashboard() {
 
   const activeOrdersCount = allOrders.filter((o) => {
     const st = (o.status || "").toLowerCase();
-    return ["pending", "confirmed", "outfordelivery", "out_for_delivery", "assigned", "accepted", "preparing", "ready"].includes(st);
+    return ["scheduled", "picked_up", "pending", "confirmed", "outfordelivery", "out_for_delivery", "assigned", "accepted", "preparing", "ready"].includes(st);
   }).length;
 
   const deliveredOrdersCount = allOrders.filter(
@@ -319,7 +334,7 @@ export default function DeliveryDashboard() {
 
   // COD Delivered Orders List for Cash Handover Statement
   const codDeliveredOrders = allOrders.filter((o) => {
-    return o.paymentMethod === "cash_on_delivery" && (o.status || "").toLowerCase() === "delivered";
+    return !o.cashHandedOver && o.paymentMethod === "cash_on_delivery" && (o.status || "").toLowerCase() === "delivered";
   });
 
   const getGoogleMapsUrl = (address: any) => {
@@ -330,7 +345,7 @@ export default function DeliveryDashboard() {
 
   const getGoogleMapsRouteUrl = (areaOrders: Order[]) => {
     const pendingOrders = areaOrders.filter(
-      (o) => (o.status || "").toLowerCase() !== "delivered" && (o.status || "").toLowerCase() !== "failed"
+      (o) => ["pending","scheduled","confirmed","assigned","accepted","preparing","ready","outfordelivery","out_for_delivery","picked_up"].includes(o.status.toLowerCase())
     );
     if (pendingOrders.length === 0) return "#";
 
@@ -642,7 +657,7 @@ export default function DeliveryDashboard() {
 
                   let matchesTab = false;
                   if (statusTab === "active") {
-                    matchesTab = ["pending", "confirmed", "outfordelivery", "out_for_delivery", "assigned", "accepted", "preparing", "ready"].includes(st);
+                    matchesTab = ["scheduled", "picked_up", "pending", "confirmed", "outfordelivery", "out_for_delivery", "assigned", "accepted", "preparing", "ready"].includes(st);
                   } else if (statusTab === "delivered") {
                     matchesTab = st === "delivered";
                   } else if (statusTab === "failed") {
@@ -701,8 +716,8 @@ export default function DeliveryDashboard() {
                   const cashAmount = order.collectionAmount ?? order.finalPrice ?? 0;
                   const st = (order.status || "").toLowerCase();
                   const isDelivered = st === "delivered";
-                  const isFailed = st === "failed" || st === "cancelled";
-                  const isOutForDelivery = st === "outfordelivery" || st === "out_for_delivery";
+                  const isFailed = ["failed","cancelled","rejected","payment_failed","refund_initiated","refund_completed"].includes(st);
+                  const isOutForDelivery = st === "picked_up" || st === "outfordelivery" || st === "out_for_delivery";
 
                   return (
                     <div
@@ -800,7 +815,7 @@ export default function DeliveryDashboard() {
                         </div>
 
                         {/* HIGH-VISIBILITY CASH INSTRUCTION BOX (RIDER APP CORE) */}
-                        {isCOD ? (
+                        {isFailed ? null : isCOD ? (
                           isDelivered ? (
                             <div className="p-3 bg-emerald-950/60 border border-emerald-500/40 rounded-2xl flex items-center justify-between">
                               <div className="flex items-center gap-2.5">
@@ -812,12 +827,12 @@ export default function DeliveryDashboard() {
                                     Cash Collected
                                   </span>
                                   <span className="text-base font-black text-emerald-200">
-                                    ₹{cashAmount} (In your hand)
+                                    ₹{cashAmount} {order.cashHandedOver ? '(Handed over)' : '(In your hand)'}
                                   </span>
                                 </div>
                               </div>
                               <span className="text-[11px] font-bold text-emerald-400 bg-emerald-500/20 px-2.5 py-1 rounded-lg">
-                                Shift Deposit
+                                {order.cashHandedOver ? 'Received by admin' : 'Shift Deposit'}
                               </span>
                             </div>
                           ) : (
@@ -921,7 +936,7 @@ export default function DeliveryDashboard() {
                             {!isOutForDelivery && (
                               <button
                                 onClick={() => handleStartDelivery(order.id)}
-                                disabled={actionLoadingId === order.id}
+                                disabled={actionLoadingId !== null}
                                 className="w-full flex items-center justify-center gap-2 py-3 px-4 rounded-2xl bg-orange-600 hover:bg-orange-700 text-white font-bold text-sm shadow-md shadow-orange-600/30 transition-all cursor-pointer disabled:opacity-50"
                               >
                                 <Bike size={18} />
@@ -932,7 +947,7 @@ export default function DeliveryDashboard() {
                             {/* Mark Delivered button */}
                             <button
                               onClick={() => handleMarkDelivered(order)}
-                              disabled={actionLoadingId === order.id}
+                              disabled={actionLoadingId !== null}
                               className="w-full flex items-center justify-center gap-2 py-3.5 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white font-black text-sm shadow-lg shadow-emerald-600/30 transition-all cursor-pointer disabled:opacity-50"
                             >
                               <CheckCircle size={20} />
@@ -944,7 +959,7 @@ export default function DeliveryDashboard() {
                             {/* Report failure */}
                             <button
                               onClick={() => setFailureModalOrder(order)}
-                              disabled={actionLoadingId === order.id}
+                              disabled={actionLoadingId !== null}
                               className="w-full py-2 text-center text-xs font-bold text-rose-400 hover:text-rose-300 hover:bg-rose-500/10 rounded-xl transition-all cursor-pointer"
                             >
                               ⚠️ Report Issue / Could Not Deliver
