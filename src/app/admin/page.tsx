@@ -537,7 +537,7 @@ export default function AdminDashboard() {
                     </span>
                   </div>
                   <div className="flex items-start justify-between gap-2">
-                    <div>
+                    <div className="min-w-0">
                       <h2 className="text-base font-bold">
                         {o.customer?.name || o.customerName || o.name || 'Customer'}
                       </h2>
@@ -551,7 +551,7 @@ export default function AdminDashboard() {
                         </a>
                       )}
                     </div>
-                    <div className="text-right">
+                    <div className="shrink-0 text-right">
                       <strong className="text-lg">
                         {rupees(o.total ?? o.finalAmount ?? o.amount ?? o.totalAmount)}
                       </strong>
