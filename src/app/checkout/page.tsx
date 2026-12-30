@@ -5,21 +5,15 @@ import { apiClient } from "@/lib/axios";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ordersKeys } from "@/config/query.config";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
     Dialog,
     DialogContent,
-    DialogHeader,
     DialogTitle,
     DialogDescription,
 } from "@/components/ui/dialog";
 import { useAuthMe, useMyOrders } from "@/hooks/api";
 import { toast } from "sonner";
-import { Calendar, Clock, MapPin, Phone, Loader2, User, Navigation, CheckCircle2, Coins, ArrowLeft, Truck, CreditCard, Banknote, ShieldCheck, Zap, Smartphone, Check, Plus, Edit2, MessageSquare, Tag, ChevronRight, Percent, Sparkles, X, ChevronDown, Trash2 } from "lucide-react";
+import { MapPin, Loader2, Navigation, CheckCircle2, Coins, ArrowLeft, CreditCard, Banknote, ShieldCheck, Smartphone, Plus, Edit2, MessageSquare, Tag, ChevronRight, ChevronDown, Trash2 } from "lucide-react";
 
 interface SavedAddressItem {
     id: string;
@@ -45,7 +39,6 @@ import { promotionsApi } from "@/services/api/promotions.api";
 import { loadRazorpayScript } from "@/utils/razorpay";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 const AREAS = ["Nims", "Achrol", "Talamod"];
 
@@ -106,10 +99,8 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                 }
             } catch (e) {
                 console.error("Failed to parse order details from session storage");
-                router.push("/");
+
             }
-        } else {
-            router.push("/");
         }
         setIsLoading(false);
     }, [router]);
@@ -192,6 +183,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
     const [savedAddresses, setSavedAddresses] = useState<SavedAddressItem[]>([]);
     const [selectedAddressId, setSelectedAddressId] = useState<string>("");
     const [isCustomAddressMode, setIsCustomAddressMode] = useState<boolean>(false);
+    const [editing, setEditing] = useState(false);
     const [hasLoadedProfile, setHasLoadedProfile] = useState<boolean>(false);
     const [showAllSavedAddresses, setShowAllSavedAddresses] = useState<boolean>(false);
 
@@ -480,6 +472,14 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
     const tokenDiscount = useTokens ? Math.min(availableTokens / 10, maxTokenDiscount) : 0;
     const finalAmountToPay = Math.max(0, orderSubtotalWithDelivery - appliedDiscount - tokenDiscount);
 
+    if (!isLoading && !orderDetails) {
+        return <main className="mx-auto max-w-md px-5 py-16 text-center">
+            <h1 className="text-2xl font-bold text-[#301b10]">Choose a meal to get started</h1>
+            <p className="my-4 text-stone-600">Your checkout is empty.</p>
+            <Link href="/#homemadefood" className="block rounded-xl bg-[#c94208] p-3 font-bold text-white">View today’s menu</Link>
+            <Link href="/#subscription-plans" className="mt-2 block p-3 font-bold text-orange-800">Explore tiffin plans</Link>
+        </main>;
+    }
     if (isLoading || !orderDetails) {
         return (
             <div className="flex items-center justify-center min-h-[60vh]">
@@ -654,7 +654,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
 
         if (!cleanName || !cleanAddress || !cleanPhone) {
             toast.error("Please fill in all delivery details (Name, Phone & Address)");
-            // Smoothly scroll to delivery details card on mobile if missing
+            document.getElementById(!cleanName ? "name" : !cleanPhone ? "phone" : "address")?.focus();
             const deliveryCard = document.getElementById("delivery-details-card");
             if (deliveryCard) {
                 deliveryCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -664,6 +664,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
 
         if (!/^\d{10}$/.test(cleanPhone)) {
             toast.error("Please enter a valid 10-digit mobile number");
+            document.getElementById("phone")?.focus();
             return;
         }
 
@@ -676,7 +677,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
             area: effectiveArea, customAddress: cleanAddress, quantity: orderDetails.quantity,
             thaliType: orderDetails.thaliType, lines: orderDetails.lines,
             extraRotiCount: orderDetails.extraRotiCount || 0,
-            specialInstructions: specialInstructions || orderDetails.specialInstructions || "",
+            specialInstructions: specialInstructions.trim(),
             slot: orderDetails.slot, itemsTotal, deliveryCharge, locationLink,
             promoCode: appliedDiscount > 0 ? couponCode : undefined, useTokens,
             idempotencyKey: idempotencyKeyRef.current,
@@ -852,864 +853,293 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
         }
     };
 
+    const money = (value: number) => "₹" + value.toLocaleString("en-IN", {
+        minimumFractionDigits: Number.isInteger(value) ? 0 : 2, maximumFractionDigits: 2
+    });
+    const discount = appliedDiscount || tokenDiscount;
+    const deliveryReady = name.trim() && address.trim() && /^\d{10}$/.test(phone.trim());
+    const compact = deliveryReady && !editing && (hasLoadedProfile || selectedAddressId || orderDetails.renewalContact);
+    const online = paymentMethod === "online" && finalAmountToPay > 0;
+    const action = online ? "Pay now" : orderDetails.renewedFrom ? "Request renewal"
+        : isSubscription ? "Subscribe" : "Place order";
+    const panel = "min-w-0 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:rounded-3xl sm:p-6";
+    const heading = "flex items-center gap-2 text-lg font-bold tracking-tight text-[#301b10]";
+    const field = "mt-1.5 block min-h-12 w-full min-w-0 rounded-xl border border-stone-300 bg-white px-3 py-2 text-base font-normal text-stone-900 placeholder:text-stone-400 focus:border-orange-700 focus:outline-2 focus:outline-orange-100";
+    const offerLabel = isSubscription ? "Referral code" : "Coupon code";
+    const back = orderDetails.renewedFrom ? "/customer/subscriptions" : isSubscription ? "/#subscription-plans" : "/#homemadefood";
+
     return (
-        <div className="min-h-screen bg-stone-50/40 pb-28 sm:pb-12 w-full max-w-full overflow-x-hidden box-border">
-            <div className="w-full max-w-4xl mx-auto px-3 sm:px-6 py-4 sm:py-8 box-border min-w-0">
-                {/* Back button and trust header */}
-                <div className="flex items-center justify-between gap-3 mb-4 sm:mb-6">
-                    <Link
-                        href="/"
-                        className="inline-flex items-center text-xs sm:text-sm font-bold text-stone-700 hover:text-stone-900 transition-colors bg-white hover:bg-stone-100 border border-stone-200 px-3 py-1.5 rounded-full shadow-2xs"
-                    >
-                        <ArrowLeft className="w-3.5 h-3.5 sm:w-4 sm:h-4 mr-1.5 text-stone-500" /> Back to Menu
+        <main className="min-h-screen bg-[#faf9f6] px-3 pb-[calc(8rem+env(safe-area-inset-bottom))] text-stone-900 sm:px-6 lg:pb-14">
+            <div className="mx-auto max-w-5xl">
+                <header className="flex items-center gap-3 py-4 sm:py-6">
+                    <Link href={back} aria-label="Back to selection" className="grid size-11 shrink-0 place-items-center rounded-full border border-stone-200 bg-white hover:bg-orange-50">
+                        <ArrowLeft size={20} />
                     </Link>
-                    <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200/80 px-2.5 py-1 rounded-full shrink-0">
-                        <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                        <span>100% Hygienic</span>
-                    </div>
-                </div>
-
-                {/* Page Title */}
-                <div className="mb-4 sm:mb-6 flex items-center justify-between flex-wrap gap-2">
-                    <div className="min-w-0">
-                        <h1 className="text-xl sm:text-2xl md:text-3xl font-black text-stone-900 tracking-tight truncate">
-                            {orderDetails.renewedFrom ? "Renew subscription" : isSubscription ? "Subscription checkout" : "Checkout order"}
-                        </h1>
-                        <p className="text-xs text-stone-500 font-medium mt-0.5 truncate">
-                            Verify your delivery address & meal details
-                        </p>
-                    </div>
-                    <span className="text-[11px] sm:text-xs font-black px-2.5 py-1 rounded-full bg-orange-100 text-orange-800 border border-orange-200 shrink-0">
-                        {orderDetails.isSubscription ? "Subscription Plan" : `${orderDetails.slot || 'Daily'} Meal`}
-                    </span>
-                </div>
-
-                {/* Mobile Quick Glance Banner */}
-                <div className="md:hidden mb-4 p-3 bg-white rounded-2xl border border-stone-200/90 shadow-2xs flex items-center justify-between gap-2.5 w-full min-w-0 max-w-full overflow-hidden">
-                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <div className="w-9 h-9 rounded-xl bg-orange-50 border border-orange-100 flex items-center justify-center text-base shrink-0 shadow-2xs">
-                            🍛
-                        </div>
-                        <div className="min-w-0 flex-1">
-                            <p className="text-xs font-black text-stone-900 truncate">
-                                {orderDetails.isSubscription ? orderDetails.planName : (orderDetails.thaliName || "Regular Thali")}
-                            </p>
-                            <p className="text-[11px] text-stone-500 font-medium truncate">
-                                Qty: {orderDetails.quantity} {orderDetails.extraRotiCount > 0 ? `+ ${orderDetails.extraRotiCount} Roti` : ""} • ₹{itemsTotal}
-                            </p>
-                        </div>
-                    </div>
-                    <span className="text-[10px] font-extrabold bg-stone-100 text-stone-700 px-2 py-0.5 rounded-md shrink-0 uppercase tracking-wide">
-                        {orderDetails.slot || "Daily"}
-                    </span>
-                </div>
-
-                <div className="grid gap-5 md:gap-6 md:grid-cols-[1fr_370px] w-full min-w-0 max-w-full">
-                    {/* Left Column - Delivery Details */}
-                    <div className="space-y-5 md:space-y-6 w-full min-w-0 max-w-full">
-                        <Card id="delivery-details-card" className="border-stone-200 shadow-xs sm:shadow-sm rounded-2xl sm:rounded-3xl overflow-hidden bg-white w-full min-w-0 max-w-full">
-                            <CardHeader className="bg-stone-50/80 border-b border-stone-100 p-4 sm:p-5">
-                                <div className="flex items-center justify-between">
-                                    <CardTitle className="text-base sm:text-lg font-black flex items-center gap-2 text-stone-900">
-                                        <MapPin className="w-4 h-4 sm:w-5 sm:h-5 text-orange-600" />
-                                        Delivery Details
-                                    </CardTitle>
-                                    {hasLoadedProfile && (
-                                        <span className="text-[10px] sm:text-[11px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full flex items-center gap-1 shadow-2xs">
-                                            <Zap className="w-3 h-3 text-emerald-600 fill-current" />
-                                            Auto-Filled
-                                        </span>
-                                    )}
+                    <h1 className="text-xl font-bold leading-tight tracking-tight text-[#301b10] sm:text-3xl">
+                        {orderDetails.renewedFrom ? "Renew subscription" : isSubscription ? "Subscription checkout" : "Checkout"}
+                    </h1>
+                    <span className="ml-auto hidden text-xl font-bold text-orange-700 sm:block">Tommalu</span>
+                </header>
+                <div className="grid items-start gap-4 lg:grid-cols-[1.22fr_1fr] lg:gap-6">
+                    <div className="min-w-0 space-y-4">
+                        <section className="rounded-2xl border border-[#f3d5b4] bg-[#fff3e2] p-4 sm:rounded-3xl sm:p-6">
+                            <div className="flex items-start justify-between gap-3">
+                                <div className="min-w-0">
+                                    <p className="text-sm font-semibold text-orange-800">
+                                        {isSubscription ? "Tiffin plan" : [orderDetails.slot, orderDetails.date].filter(Boolean).join(" · ")}
+                                    </p>
+                                    <h2 className="mt-1 text-lg font-bold leading-tight tracking-tight text-[#301b10] wrap-anywhere">
+                                        {isSubscription ? orderDetails.planName : orderDetails.thaliName || "Regular Thali"}
+                                    </h2>
                                 </div>
-                            </CardHeader>
-                            <CardContent className="p-3.5 sm:p-6 space-y-4 sm:space-y-5 w-full min-w-0 max-w-full box-border">
-                                {/* Saved Addresses Quick Selection */}
-                                {savedAddresses.length > 0 && (
-                                    <div className="space-y-2 w-full min-w-0 max-w-full">
-                                        <div className="flex items-center justify-between">
-                                            <Label className="text-xs font-bold text-stone-700 uppercase tracking-wide flex items-center gap-1.5">
-                                                Saved Delivery Addresses
-                                                <span className="text-[10px] font-semibold text-stone-400 bg-stone-100 px-1.5 py-0.2 rounded-full">
-                                                    {savedAddresses.length}
-                                                </span>
-                                            </Label>
-                                            <button
-                                                type="button"
-                                                onClick={() => {
+                                <Link href={back} className="flex min-h-10 shrink-0 items-center gap-1 text-sm font-bold text-orange-800 hover:underline">
+                                    <Edit2 size={14} /> Change
+                                </Link>
+                            </div>
+                            <p className="mt-2 text-sm text-stone-700">
+                                {isSubscription ? 'Quantity' : 'Plates'} · {orderDetails.quantity || 1}
+                                {!isSubscription && orderDetails.extraRotiCount > 0 && ' · Extra roti × ' + orderDetails.extraRotiCount}
+                            </p>
+                            {!isSubscription && (
+                                <>
+                                    {orderDetails.items?.length > 0 && (
+                                        <details className="group mt-2 border-t border-orange-200/80">
+                                            <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between text-sm font-semibold">
+                                                {orderDetails.lines ? 'Order items' : 'What’s included'}
+                                                <ChevronDown size={16} className="group-open:rotate-180" />
+                                            </summary>
+                                            <ul className="space-y-1 pb-2 text-sm text-stone-700 wrap-anywhere">
+                                                {orderDetails.items.map((item: string, i: number) => <li key={i}>{item}</li>)}
+                                            </ul>
+                                        </details>
+                                    )}
+                                    <details className="group">
+                                        <summary className="flex min-h-10 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-orange-900">
+                                            <MessageSquare size={16} />{specialInstructions ? "Edit kitchen note" : "Add kitchen note"}
+                                            <ChevronDown size={16} className="ml-auto group-open:rotate-180" />
+                                        </summary>
+                                        <div className="flex flex-wrap gap-1.5 pt-2">
+                                            {["Extra Chawal", "Kam Teekha", "Bina Pyaj-Lahsun", "Extra Salad", "Roti par Ghee"].map(tag => {
+                                                const tags = specialInstructions.split(",").map(s => s.trim()).filter(Boolean);
+                                                const checked = tags.includes(tag);
+                                                return <button key={tag} type="button" aria-pressed={checked}
+                                                    className="min-h-9 cursor-pointer rounded-full border border-orange-200 bg-white px-3 text-sm aria-pressed:bg-orange-200"
+                                                    onClick={() => setSpecialInstructions((checked ? tags.filter(s => s !== tag) : [...tags, tag]).join(", "))}>{tag}</button>;
+                                            })}
+                                        </div>
+                                        <input aria-label="Kitchen note" value={specialInstructions} onChange={e => setSpecialInstructions(e.target.value)}
+                                            placeholder="Add a request" className={field} />
+                                        {specialInstructions && <button className="min-h-10 text-sm font-semibold text-orange-800" onClick={() => setSpecialInstructions("")}>Clear note</button>}
+                                    </details>
+                                </>
+                            )}
+                        </section>
+
+                        <section id="delivery-details-card" className={panel}>
+                            <div className="flex items-center justify-between gap-2">
+                                <h2 className={heading}><MapPin size={19} className="text-orange-700" />Delivery details</h2>
+                                {compact && <button className="flex min-h-11 cursor-pointer items-center gap-1 text-sm font-bold text-orange-800" onClick={() => setEditing(true)}>
+                                    <Edit2 size={14} /> Edit
+                                </button>}
+                            </div>
+                            {compact ? (
+                                <div className="mt-2 space-y-1 text-sm wrap-anywhere">
+                                    <p className="font-semibold">{name} · {phone}</p>
+                                    <p className="leading-relaxed text-stone-600">{address} · {area || "Nims"}</p>
+                                    {locationLink && <p className="text-green-800">GPS location attached</p>}
+                                </div>
+                            ) : (
+                                <div className="mt-4 space-y-4">
+                                    {savedAddresses.length > 0 && (
+                                        <div className="space-y-2">
+                                            <div className="flex items-center justify-between gap-2 text-sm font-semibold">
+                                                Saved addresses
+                                                <button className="flex min-h-10 cursor-pointer items-center gap-1 text-orange-800" onClick={() => {
                                                     setIsCustomAddressMode(true);
                                                     setSelectedAddressId("");
                                                     resetMap();
-                                                    updateAndSaveProfile({address:'',locationLink:''});
+                                                    updateAndSaveProfile({address:"", locationLink:""});
                                                     setAddress("");
-                                                    toast.info("Enter your new address below");
-                                                }}
-                                                className="text-xs text-orange-600 hover:text-orange-700 font-bold cursor-pointer transition-colors flex items-center gap-1"
-                                            >
-                                                <Plus className="w-3.5 h-3.5" /> New Address
-                                            </button>
-                                        </div>
-
-                                        <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 w-full min-w-0 max-w-full">
-                                            {displayedAddresses.map((saved) => {
-                                                const isSelected = selectedAddressId === saved.id || (!isCustomAddressMode && address.trim().toLowerCase() === saved.street.trim().toLowerCase());
-                                                const isHostel = saved.street.toLowerCase().includes("hostel");
+                                                    document.getElementById("address")?.focus();
+                                                }}><Plus size={16} /> New address</button>
+                                            </div>
+                                            {displayedAddresses.map(saved => {
+                                                const active = selectedAddressId === saved.id || (!isCustomAddressMode && address.trim().toLowerCase() === saved.street.trim().toLowerCase());
                                                 return (
-                                                    <div
-                                                        key={saved.id}
-                                                        onClick={() => handleSelectSavedAddress(saved)}
-                                                        className={`p-2.5 sm:p-3 rounded-xl border text-left cursor-pointer transition-all relative select-none active:scale-[0.99] w-full min-w-0 max-w-full overflow-hidden group ${isSelected
-                                                            ? "border-orange-500 bg-orange-50/80 shadow-xs ring-2 ring-orange-500/80"
-                                                            : "border-stone-200 hover:border-stone-300 bg-white"
-                                                            }`}
-                                                    >
-                                                        <div className="flex items-center justify-between mb-1 gap-1">
-                                                            <div className="flex items-center gap-1.5 min-w-0">
-                                                                <span className="text-xs">{isHostel ? "🏢" : "🏠"}</span>
-                                                                <span className="text-xs font-black text-stone-900 truncate">
-                                                                    {saved.label || (isHostel ? "Hostel" : "Home")}
-                                                                </span>
-                                                                <span className="text-[10px] font-bold bg-stone-100 text-stone-700 px-1.5 py-0.2 rounded shrink-0">
-                                                                    {saved.area || "Nims"}
-                                                                </span>
-                                                            </div>
-                                                            <div className="flex items-center gap-1 shrink-0">
-                                                                {isSelected && (
-                                                                    <span className="text-[10px] font-extrabold text-orange-700 bg-orange-100/90 px-1.5 py-0.2 rounded flex items-center gap-0.5">
-                                                                        <CheckCircle2 className="w-3 h-3 fill-orange-500 text-white" />
-                                                                        Selected
-                                                                    </span>
-                                                                )}
-                                                                <button
-                                                                    type="button"
-                                                                    title="Hide address on this device"
-                                                                    onClick={(e) => handleDeleteSavedAddress(e, saved.id)}
-                                                                    className="p-1 rounded-md text-stone-300 hover:text-red-500 hover:bg-red-50 transition-colors cursor-pointer"
-                                                                >
-                                                                    <Trash2 className="w-3.5 h-3.5" />
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                        <p className="text-xs text-stone-600 line-clamp-2 leading-relaxed break-all">
+                                                    <div key={saved.id} className={`flex items-center rounded-xl border ${active ? "border-orange-600 bg-orange-50" : "border-stone-200"}`}>
+                                                        <button aria-pressed={active} onClick={() => handleSelectSavedAddress(saved)} className="min-w-0 flex-1 cursor-pointer p-3 text-left text-sm wrap-anywhere">
+                                                            <span className="block font-bold">{saved.label || "Home"} · {saved.area || "Nims"}</span>
                                                             {saved.street}
-                                                        </p>
+                                                        </button>
+                                                        <button aria-label={'Hide address on this device: ' + saved.street} onClick={e => handleDeleteSavedAddress(e, saved.id)}
+                                                            className="grid size-11 shrink-0 cursor-pointer place-items-center text-stone-500 hover:text-red-700"><Trash2 size={16} /></button>
                                                     </div>
                                                 );
                                             })}
+                                            {savedAddresses.length > 2 && <button className="min-h-10 text-sm font-bold text-orange-800" onClick={() => setShowAllSavedAddresses(v => !v)}>
+                                                {showAllSavedAddresses ? "Show fewer" : "View all addresses"}
+                                            </button>}
                                         </div>
-
-                                        {savedAddresses.length > 2 && (
-                                            <button
-                                                type="button"
-                                                onClick={() => setShowAllSavedAddresses(prev => !prev)}
-                                                className="w-full py-1.5 px-3 text-xs font-bold text-stone-600 hover:text-orange-600 bg-stone-100/70 hover:bg-orange-50/60 border border-stone-200/80 rounded-xl transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs"
-                                            >
-                                                <span>
-                                                    {showAllSavedAddresses
-                                                        ? "Show fewer addresses"
-                                                        : `View all ${savedAddresses.length} saved addresses`}
-                                                </span>
-                                                <ChevronDown className={`w-3.5 h-3.5 transition-transform duration-200 ${showAllSavedAddresses ? "rotate-180" : ""}`} />
-                                            </button>
-                                        )}
-                                    </div>
-                                )}
-
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4 w-full min-w-0 max-w-full">
-                                    <div className="space-y-1.5 w-full min-w-0">
-                                        <Label htmlFor="name" className="text-xs font-bold text-stone-700">Name <span className="text-orange-500">*</span></Label>
-                                        <div className="relative w-full min-w-0">
-                                            <User className="absolute left-3 top-3 w-4 h-4 text-stone-400" />
-                                            <Input
-                                                id="name"
-                                                value={name}
-                                                onChange={(e) => {
-                                                    setName(e.target.value);
-                                                    updateAndSaveProfile({ name: e.target.value });
-                                                }}
-                                                className="pl-9 h-11 sm:h-10 text-sm bg-stone-50/50 border-stone-200 focus:bg-white rounded-xl w-full"
-                                                placeholder="Your Full Name"
-                                            />
-                                        </div>
-                                    </div>
-                                    <div className="space-y-1.5 w-full min-w-0">
-                                        <Label htmlFor="phone" className="text-xs font-bold text-stone-700">Phone Number <span className="text-orange-500">*</span></Label>
-                                        <div className="relative w-full min-w-0">
-                                            <Phone className="absolute left-3 top-3 w-4 h-4 text-stone-400" />
-                                            <Input
-                                                id="phone"
-                                                value={phone}
-                                                onChange={(e) => {
-                                                    setPhone(e.target.value);
-                                                    updateAndSaveProfile({ phone: e.target.value });
-                                                }}
-                                                className="pl-9 h-11 sm:h-10 text-sm bg-stone-50/50 border-stone-200 focus:bg-white rounded-xl w-full"
-                                                placeholder="10-digit mobile number"
-                                                maxLength={10}
-                                                type="tel"
-                                                inputMode="numeric"
-                                            />
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className="space-y-3 w-full min-w-0 max-w-full">
-                                    <div className="space-y-1.5 p-3 sm:p-3.5 bg-orange-50/60 rounded-xl sm:rounded-2xl border border-orange-100 w-full min-w-0 max-w-full box-border">
-                                        <div className="flex items-center justify-between flex-wrap gap-1">
-                                            <Label htmlFor="area" className="text-xs font-bold text-stone-700 uppercase tracking-wide">
-                                                Area / Campus <span className="text-orange-500">*</span>
-                                            </Label>
-                                            <span className="text-[10px] text-stone-500 font-medium shrink-0">Auto-detected</span>
-                                        </div>
-                                        <Select
-                                            value={area || "Nims"}
-                                            onValueChange={(val) => {
+                                    )}
+                                    <div className="grid gap-3 text-sm font-semibold sm:grid-cols-2">
+                                        <label className="min-w-0">Full name
+                                            <input id="name" autoComplete="name" required value={name} className={field} placeholder="Your name"
+                                                onChange={e => {setName(e.target.value); updateAndSaveProfile({name:e.target.value});}} />
+                                        </label>
+                                        <label className="min-w-0">Mobile number
+                                            <input id="phone" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} required
+                                                value={phone} className={field} placeholder="10-digit mobile number"
+                                                onChange={e => {setPhone(e.target.value); updateAndSaveProfile({phone:e.target.value});}} />
+                                        </label>
+                                        <label className="min-w-0 sm:col-span-2">Area or campus
+                                            <select className={field} id="area" value={area || "Nims"} onChange={e => {
+                                                const val = e.target.value;
                                                 setArea(val);
+                                                setSelectedAddressId("");
+                                                setIsCustomAddressMode(true);
                                                 resetMap();
-                                                updateAndSaveProfile({ area: val,locationLink:'' });
-                                            }}
-                                        >
-                                            <SelectTrigger className="bg-white h-11 sm:h-10 rounded-xl border-stone-200 text-sm font-medium w-full">
-                                                <SelectValue placeholder="Select Area / Campus" />
-                                            </SelectTrigger>
-                                            <SelectContent className="rounded-xl">
-                                                {AREAS.map((a) => (
-                                                    <SelectItem key={a} value={a} className="text-sm font-medium">{a}</SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-
-                                    <div className="w-full min-w-0 max-w-full">
-                                        <div className="flex items-center justify-between mb-1.5 gap-2">
-                                            <Label htmlFor="address" className="text-xs font-bold text-stone-700 truncate">Full Address / Hostel Room <span className="text-orange-500">*</span></Label>
-                                            {address && (
-                                                <span className="text-[10px] sm:text-[11px] text-emerald-600 font-bold flex items-center gap-1 shrink-0">
-                                                    ✓ Auto-Saved
-                                                </span>
-                                            )}
-                                        </div>
-                                        <div className="relative w-full min-w-0 max-w-full">
-                                            <MapPin className="absolute left-3 top-3 w-4 h-4 text-stone-400" />
-                                            <Textarea
-                                                id="address"
-                                                value={address}
-                                                onChange={(e) => {
+                                                updateAndSaveProfile({area:val,locationLink:""});
+                                            }}>
+                                                {AREAS.map(a => <option key={a}>{a}</option>)}
+                                            </select>
+                                        </label>
+                                        <label className="min-w-0 sm:col-span-2">Delivery address
+                                            <textarea id="address" value={address} autoComplete="street-address" required rows={2}
+                                                className={field} placeholder="House or hostel, room number and landmark"
+                                                onChange={e => {
                                                     const val = e.target.value;
                                                     resetMap();
-                                                    setSelectedAddressId('');
+                                                    setSelectedAddressId("");
                                                     setAddress(val);
                                                     const detected = detectAreaFromText(val);
-                                                    const finalArea = detected || area || "Nims";
-                                                    if (detected && detected !== area) {
-                                                        setArea(detected);
-                                                    }
-                                                    updateAndSaveProfile({ address: val, area: finalArea, locationLink:'' });
-                                                }}
-                                                className="pl-9 min-h-[72px] sm:min-h-[80px] text-sm bg-stone-50/50 border-stone-200 focus:bg-white rounded-xl resize-none w-full max-w-full box-border break-all"
-                                                placeholder="e.g. Nims University, Girls Hostel-3, Room 402, Jaipur"
-                                            />
-                                        </div>
+                                                    if (detected) setArea(detected);
+                                                    updateAndSaveProfile({address:val,area:detected || area || "Nims",locationLink:""});
+                                                }} />
+                                        </label>
                                     </div>
-
-                                    <div className="w-full min-w-0 max-w-full">
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="sm"
-                                            className={`w-full h-auto min-h-10 py-2.5 px-3 rounded-xl flex items-center justify-center gap-1.5 text-xs font-semibold transition-all cursor-pointer whitespace-normal text-center leading-tight ${locationLink ? 'border-green-200 bg-green-50 text-green-700 hover:bg-green-100' : 'border-orange-200 text-orange-700 hover:bg-orange-50'}`}
-                                            onClick={handleDetectLocation}
-                                            disabled={isDetectingLocation}
-                                        >
-                                            {isDetectingLocation ? (
-                                                <><Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> Detecting Location...</>
-                                            ) : locationLink ? (
-                                                <><CheckCircle2 className="w-3.5 h-3.5 shrink-0" /> GPS Location Shared</>
-                                            ) : (
-                                                <><Navigation className="w-3.5 h-3.5 shrink-0" /> <span className="break-words">Share GPS Location (Optional)</span></>
-                                            )}
-                                        </Button>
-                                    </div>
+                                    <button type="button" onClick={handleDetectLocation} disabled={isDetectingLocation}
+                                        className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-orange-200 px-2 text-sm font-semibold text-orange-800">
+                                        {isDetectingLocation ? <><Loader2 size={16} className="animate-spin" /> Detecting location…</>
+                                            : locationLink ? <><CheckCircle2 size={16} /> GPS location attached</>
+                                            : <><Navigation size={16} /> Add GPS location (optional)</>}
+                                    </button>
+                                    {editing && deliveryReady && <button className="min-h-11 w-full cursor-pointer rounded-xl bg-stone-100 font-semibold" onClick={() => setEditing(false)}>Done</button>}
                                 </div>
-                            </CardContent>
-                        </Card>
+                            )}
+                        </section>
                     </div>
-
-                {/* Right Column - Order Summary & Payment */}
-                <div className="space-y-5 md:space-y-6 w-full min-w-0 max-w-full">
-                    <Card className="border-stone-200 shadow-xs sm:shadow-sm rounded-2xl sm:rounded-3xl overflow-hidden bg-white md:sticky md:top-20 w-full min-w-0 max-w-full box-border">
-                        <CardHeader className="bg-stone-50/80 border-b border-stone-100 p-3.5 sm:p-5">
-                            <CardTitle className="text-base sm:text-lg font-black text-stone-900">Order Summary</CardTitle>
-                        </CardHeader>
-                        <CardContent className="p-3.5 sm:p-6 space-y-4 w-full min-w-0 max-w-full box-border">
-                            <div className="bg-white p-3 sm:p-4 rounded-xl space-y-3 text-sm border border-stone-100 shadow-xs w-full min-w-0 max-w-full box-border">
-                                <div className="flex justify-between items-start font-bold text-stone-800 text-base border-b border-stone-100 pb-3 gap-2">
-                                    <div className="min-w-0 flex-1">
-                                        <p className="text-base font-black text-stone-900 break-words">
-                                            {orderDetails.isSubscription
-                                                ? orderDetails.planName
-                                                : (orderDetails.thaliName || "Regular Thali")}
-                                        </p>
-                                        <p className="text-xs font-normal text-stone-500">
-                                            Qty: {orderDetails.quantity} {orderDetails.unitPrice ? `(@ ₹${orderDetails.unitPrice}/plate)` : ""}
-                                            {orderDetails.extraRotiCount > 0 ? ` + ${orderDetails.extraRotiCount} Extra Roti` : ""}
-                                        </p>
-                                    </div>
-                                    <span className="text-lg font-black text-stone-900 shrink-0">₹{itemsTotal}</span>
-                                </div>
-
-                                {!orderDetails.isSubscription && orderDetails.items && orderDetails.items.length > 0 && (
-                                    <div className="py-2 border-b border-stone-100 space-y-1">
-                                        <p className="text-[11px] font-bold text-stone-400 uppercase tracking-wide">Included Items:</p>
-                                        <div className="flex flex-wrap gap-1">
-                                            {orderDetails.items.map((it: string, idx: number) => (
-                                                <span key={idx} className="text-xs bg-stone-100 text-stone-700 px-2 py-0.5 rounded-md font-medium">
-                                                    {it}
-                                                </span>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-
-                                {!orderDetails.isSubscription && (
-                                    <div className="py-2.5 border-b border-stone-100 space-y-2">
-                                        <div className="flex items-center justify-between">
-                                            <p className="text-[11px] font-bold text-stone-500 uppercase tracking-wide flex items-center gap-1">
-                                                <MessageSquare className="w-3.5 h-3.5 text-orange-600" />
-                                                Kitchen Instructions:
-                                            </p>
-                                            {specialInstructions && (
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setSpecialInstructions("")}
-                                                    className="text-[10px] text-stone-400 hover:text-stone-600 cursor-pointer"
-                                                >
-                                                    Clear
-                                                </button>
-                                            )}
-                                        </div>
-
-                                        <div className="flex gap-1 overflow-x-auto pb-1 scrollbar-none w-full max-w-full">
-                                            {["Extra Chawal", "Kam Teekha", "Bina Pyaj-Lahsun", "Extra Salad", "Roti par Ghee"].map((tag) => {
-                                                const isSelected = specialInstructions.includes(tag);
-                                                return (
-                                                    <button
-                                                        key={tag}
-                                                        type="button"
-                                                        onClick={() => {
-                                                            if (isSelected) {
-                                                                setSpecialInstructions(prev => prev.split(',').map(s => s.trim()).filter(s => s !== tag).join(', '));
-                                                            } else {
-                                                                setSpecialInstructions(prev => prev ? `${prev}, ${tag}` : tag);
-                                                            }
-                                                        }}
-                                                        className={`text-[10px] font-semibold px-2 py-0.5 rounded-lg border shrink-0 transition-colors cursor-pointer ${isSelected
-                                                            ? "bg-orange-100 text-orange-800 border-orange-300"
-                                                            : "bg-stone-50 text-stone-600 border-stone-200 hover:bg-stone-100"
-                                                            }`}
-                                                    >
-                                                        {isSelected ? `✓ ${tag}` : `+ ${tag}`}
-                                                    </button>
-                                                );
-                                            })}
-                                        </div>
-
-                                        <Input
-                                            value={specialInstructions}
-                                            onChange={(e) => setSpecialInstructions(e.target.value)}
-                                            placeholder="e.g. Extra chawal pack kar dena..."
-                                            className="h-8 text-xs bg-stone-50 border-stone-200"
-                                        />
-                                    </div>
-                                )}
-
-                                {!orderDetails.isSubscription && (
-                                    <>
-                                        <div className="flex items-center justify-between text-stone-600 pt-1">
-                                            <div className="flex items-center gap-2">
-                                                <Calendar className="w-4 h-4 text-orange-500" />
-                                                <span>Date</span>
-                                            </div>
-                                            <span className="font-medium">{orderDetails.date}</span>
-                                        </div>
-                                        <div className="flex items-center justify-between text-stone-600">
-                                            <div className="flex items-center gap-2">
-                                                <Clock className="w-4 h-4 text-orange-500" />
-                                                <span>Time Slot</span>
-                                            </div>
-                                            <span className="font-medium bg-orange-100 text-orange-800 px-2 py-0.5 rounded text-xs uppercase tracking-wide">
-                                                {orderDetails.slot}
+                    <div className="min-w-0 space-y-4 lg:sticky lg:top-5">
+                        <section className={panel}>
+                            <h2 className={heading}><CreditCard size={19} className="text-orange-700" />Payment method</h2>
+                            <div role="group" aria-label="Payment method" className="mt-4 space-y-2">
+                                {(["online", "cod"] as const).map(method => {
+                                    const Icon = method === "online" ? Smartphone : Banknote;
+                                    return (
+                                        <button key={method} type="button" disabled={isSubmitting} aria-pressed={paymentMethod === method}
+                                            onClick={() => { setPaymentMethod(method); updateAndSaveProfile({paymentMethod:method}); }}
+                                            className="flex min-h-14 w-full cursor-pointer items-center gap-3 rounded-xl border border-stone-200 px-3 py-2.5 text-left text-sm font-semibold aria-pressed:border-orange-600 aria-pressed:bg-orange-50">
+                                            <Icon size={20} className="shrink-0 text-orange-800" />
+                                            <span>{method === "online" ? "Pay online" : "Cash on delivery"}
+                                                {method === "online" && <span className="block text-xs font-normal text-stone-600">UPI, cards or net banking</span>}
                                             </span>
-                                        </div>
-                                        <div className="flex items-center justify-between text-stone-600 border-t border-stone-100 pt-3 mt-1">
-                                            <div className="flex items-center gap-2">
-                                                <Truck className="w-4 h-4 text-orange-500" />
-                                                <span>Delivery Fee</span>
-                                            </div>
-                                            <div className="text-right">
-                                                {deliveryCharge > 0 ? (
-                                                    <div>
-                                                        <span className="font-bold text-orange-600">₹{deliveryCharge}</span>
-                                                        <span className="block text-[10px] text-stone-400">
-                                                            {orderDetails.slot === 'Lunch' ? 'Order after 1:00 PM' : 'Order after 9:00 PM'}
-                                                        </span>
-                                                    </div>
-                                                ) : (
-                                                    <div>
-                                                        <span className="font-bold text-green-600">FREE</span>
-                                                        <span className="block text-[10px] text-stone-400">
-                                                            {orderDetails.slot === 'Lunch' ? 'Pre-order before 1:00 PM' : 'Pre-order before 9:00 PM'}
-                                                        </span>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </>
-                                )}
+                                            <span className={`ml-auto size-5 shrink-0 rounded-full border ${paymentMethod === method ? "border-[6px] border-orange-700" : "border-stone-400"}`} />
+                                        </button>
+                                    );
+                                })}
                             </div>
-
-                            {/* Zomato-style Offers & Coupon Selector Card */}
-                            {appliedDiscount > 0 ? (
-                                <div className="mt-3 p-3 sm:p-3.5 bg-emerald-50/90 rounded-2xl border border-emerald-200/90 flex items-center justify-between shadow-2xs w-full min-w-0 max-w-full box-border gap-2">
-                                    <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
-                                        <div className="w-8 h-8 rounded-xl bg-emerald-600 flex items-center justify-center text-white shrink-0 shadow-2xs">
-                                            <CheckCircle2 className="w-4 h-4" />
-                                        </div>
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span className="text-xs font-black text-emerald-950 uppercase tracking-wide truncate max-w-[140px] sm:max-w-none">
-                                                    '{couponCode}' Applied
-                                                </span>
-                                                <span className="text-[10px] bg-emerald-200 text-emerald-900 font-extrabold px-1.5 py-0.2 rounded whitespace-nowrap">
-                                                    -₹{appliedDiscount}
-                                                </span>
-                                            </div>
-                                            <p className="text-[11px] text-emerald-700 font-medium truncate">
-                                                You saved ₹{appliedDiscount} on this order!
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={handleRemoveDiscount}
-                                        className="text-xs font-extrabold text-red-600 hover:text-red-700 px-2 py-1 rounded-lg hover:bg-red-50 cursor-pointer transition-colors shrink-0"
-                                    >
-                                        Remove
-                                    </button>
-                                </div>
-                            ) : useTokens && tokenDiscount > 0 ? (
-                                <div className="mt-3 p-3 sm:p-3.5 bg-amber-50/90 rounded-2xl border border-amber-200/90 flex items-center justify-between shadow-2xs w-full min-w-0 max-w-full box-border gap-2">
-                                    <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
-                                        <div className="w-8 h-8 rounded-xl bg-amber-600 flex items-center justify-center text-white shrink-0 shadow-2xs">
-                                            <Coins className="w-4 h-4" />
-                                        </div>
-                                        <div className="min-w-0 flex-1">
-                                            <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span className="text-xs font-black text-amber-950">
-                                                    Tokens Applied
-                                                </span>
-                                                <span className="text-[10px] bg-amber-200 text-amber-900 font-extrabold px-1.5 py-0.2 rounded whitespace-nowrap">
-                                                    -₹{tokenDiscount.toFixed(2)}
-                                                </span>
-                                            </div>
-                                            <p className="text-[11px] text-amber-800 font-medium truncate">
-                                                Redeemed from {availableTokens} balance
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <button
-                                        type="button"
-                                        onClick={() => setUseTokens(false)}
-                                        className="text-xs font-extrabold text-red-600 hover:text-red-700 px-2 py-1 rounded-lg hover:bg-red-50 cursor-pointer transition-colors shrink-0"
-                                    >
-                                        Remove
-                                    </button>
+                        </section>
+                        <section className={panel}>
+                            <h2 className={heading}>Bill summary</h2>
+                            {discount > 0 ? (
+                                <div className="mt-4 flex items-center justify-between gap-2 rounded-xl bg-green-50 px-3 text-sm font-semibold text-green-800">
+                                    <span className="min-w-0 wrap-anywhere">{useTokens ? "Tokens" : couponCode} applied</span>
+                                    <button disabled={isSubmitting} onClick={() => useTokens ? setUseTokens(false) : handleRemoveDiscount()}
+                                        className="min-h-12 cursor-pointer underline">Remove</button>
                                 </div>
                             ) : (
-                                <button
-                                    type="button"
-                                    onClick={() => {
-                                        setManualCouponInput("");
-                                        setIsOffersModalOpen(true);
-                                    }}
-                                    className="w-full mt-3 p-3 sm:p-3.5 bg-gradient-to-r from-orange-50/90 via-amber-50/50 to-orange-50/90 hover:from-orange-100 hover:to-amber-100/70 rounded-2xl border border-orange-200/90 transition-all flex items-center justify-between group shadow-2xs cursor-pointer box-border min-w-0 max-w-full gap-2"
-                                >
-                                    <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
-                                        <div className="w-8 h-8 rounded-xl bg-orange-600 flex items-center justify-center text-white shrink-0 shadow-2xs">
-                                            <Percent className="w-4 h-4 stroke-[2.5]" />
-                                        </div>
-                                        <div className="text-left min-w-0 flex-1">
-                                            <div className="flex items-center gap-1.5 flex-wrap">
-                                                <span className="text-xs font-black text-stone-900 group-hover:text-orange-600 transition-colors">
-                                                    Offers & Coupons
-                                                </span>
-                                                <span className="text-[10px] font-extrabold bg-orange-600 text-white px-1.5 py-0.2 rounded-full whitespace-nowrap">
-                                                    Save ₹20+
-                                                </span>
-                                            </div>
-                                            <p className="text-[11px] text-stone-500 font-medium truncate">
-                                                FIRST20, THALI30 & tokens
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-center gap-0.5 text-orange-600 font-bold text-xs shrink-0">
-                                        <span>View</span>
-                                        <ChevronRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" />
-                                    </div>
+                                <button disabled={isSubmitting} onClick={() => {
+                                    setManualCouponInput(isSubscription ? couponCode : "");
+                                    setIsOffersModalOpen(true);
+                                }} className="mt-4 flex min-h-12 w-full cursor-pointer items-center gap-2 rounded-xl bg-orange-50 px-3 text-left text-sm font-semibold text-orange-900 hover:bg-orange-100">
+                                    <Tag size={17} /> {isSubscription ? "Referral code or tokens" : "Coupons & tokens"} <ChevronRight size={17} className="ml-auto" />
                                 </button>
                             )}
-
-                            {/* Final Price Breakdown */}
-                            <div className="space-y-2 pt-3">
-                                {deliveryCharge > 0 && (
-                                    <div className="bg-amber-50/50 p-2.5 rounded-xl border border-amber-200/80 flex justify-between items-center text-xs">
-                                        <span className="font-medium text-amber-900 flex items-center gap-1.5">
-                                            <Truck className="w-3.5 h-3.5 text-amber-600" />
-                                            Late Delivery Fee
-                                        </span>
-                                        <span className="font-bold text-amber-700">+₹{deliveryCharge}</span>
-                                    </div>
-                                )}
-
-                                {appliedDiscount > 0 && (
-                                    <div className="bg-green-50/70 p-2.5 rounded-xl border border-green-200/80 flex justify-between items-center text-xs">
-                                        <span className="font-bold text-green-900 flex items-center gap-1.5">
-                                            <Tag className="w-3.5 h-3.5 text-green-600" />
-                                            {orderDetails.isSubscription ? "Referral Discount" : `Coupon Discount (${couponCode})`}
-                                        </span>
-                                        <span className="font-black text-green-700">-₹{appliedDiscount}</span>
-                                    </div>
-                                )}
-
-                                {useTokens && tokenDiscount > 0 && (
-                                    <div className="bg-amber-50/70 p-2.5 rounded-xl border border-amber-200/80 flex justify-between items-center text-xs">
-                                        <span className="font-bold text-amber-900 flex items-center gap-1.5">
-                                            <Coins className="w-3.5 h-3.5 text-amber-600" />
-                                            Tommalu Tokens Discount
-                                        </span>
-                                        <span className="font-black text-amber-700">-₹{tokenDiscount.toFixed(2)}</span>
-                                    </div>
-                                )}
-                            </div>
-
-                            {/* Payment Method Selection */}
-                            <div className="border-t border-stone-100 pt-4 mt-2 space-y-2 w-full min-w-0 max-w-full box-border">
-                                <label className="text-xs font-semibold text-stone-600 uppercase tracking-wider block">
-                                    Select Payment Method
-                                </label>
-                                <div className="grid grid-cols-2 gap-2 w-full min-w-0 max-w-full">
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setPaymentMethod("online");
-                                            updateAndSaveProfile({ paymentMethod: "online" });
-                                        }}
-                                        className={`p-2 sm:p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer select-none active:scale-[0.98] relative min-w-0 max-w-full overflow-hidden ${paymentMethod === "online"
-                                            ? "border-orange-500 bg-orange-50/80 shadow-xs ring-2 ring-orange-500/80"
-                                            : "border-stone-200 hover:border-stone-300 bg-white"
-                                            }`}
-                                    >
-                                        <div className="flex items-center justify-between gap-1 w-full">
-                                            <div className="flex items-center gap-1 shrink-0">
-                                                <Zap className={`w-3.5 h-3.5 sm:w-4 sm:h-4 ${paymentMethod === "online" ? "text-orange-600 fill-orange-500" : "text-stone-500"}`} />
-                                                <Smartphone className={`w-3 h-3 sm:w-3.5 sm:h-3.5 ${paymentMethod === "online" ? "text-orange-600" : "text-stone-400"}`} />
-                                            </div>
-                                            <span className="text-[9px] bg-green-100 text-green-700 font-extrabold px-1 py-0.5 rounded shadow-2xs truncate">
-                                                ⚡ Instant
-                                            </span>
-                                        </div>
-                                        <div className="mt-2 min-w-0 w-full">
-                                            <p className="text-xs font-bold text-stone-900 truncate">
-                                                Pay Online (UPI)
-                                            </p>
-                                            <p className="text-[10px] text-stone-500 font-medium truncate">
-                                                GPay, PhonePe, Paytm
-                                            </p>
-                                        </div>
-                                    </button>
-
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setPaymentMethod("cod");
-                                            updateAndSaveProfile({ paymentMethod: "cod" });
-                                        }}
-                                        className={`p-2 sm:p-3 rounded-xl border text-left flex flex-col justify-between transition-all cursor-pointer select-none active:scale-[0.98] relative min-w-0 max-w-full overflow-hidden ${paymentMethod === "cod"
-                                            ? "border-orange-500 bg-orange-50/80 shadow-xs ring-2 ring-orange-500/80"
-                                            : "border-stone-200 hover:border-stone-300 bg-white"
-                                            }`}
-                                    >
-                                        <div className="flex items-center justify-between gap-1 w-full">
-                                            <Banknote className={`w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0 ${paymentMethod === "cod" ? "text-orange-600" : "text-stone-500"}`} />
-                                            <span className="text-[9px] bg-stone-100 text-stone-600 font-medium px-1 py-0.5 rounded">Cash</span>
-                                        </div>
-                                        <div className="mt-2 min-w-0 w-full">
-                                            <p className="text-xs font-bold text-stone-900 truncate">Cash on Delivery</p>
-                                            <p className="text-[10px] text-stone-500 font-medium truncate">Pay upon arrival</p>
-                                        </div>
-                                    </button>
+                            <dl className="mt-4 space-y-2 text-sm text-stone-600">
+                                <div className="flex justify-between gap-2"><dt>{isSubscription ? "Plan price" : "Items"}</dt><dd>{money(itemsTotal)}</dd></div>
+                                {!isSubscription && <div className="flex justify-between gap-2"><dt>Delivery</dt>
+                                    <dd className={deliveryCharge ? "" : "font-semibold text-green-800"}>{deliveryCharge ? money(deliveryCharge) : "Free"}</dd>
+                                </div>}
+                                {discount > 0 && <div className="flex justify-between gap-2 font-semibold text-green-800">
+                                    <dt>{useTokens ? "Token discount" : isSubscription ? "Referral discount" : "Coupon discount"}</dt><dd>−{money(discount)}</dd>
+                                </div>}
+                                <div className="flex justify-between gap-2 border-t border-dashed border-stone-300 pt-3 text-base font-bold text-stone-900">
+                                    <dt>Total</dt><dd>{money(finalAmountToPay)}</dd>
                                 </div>
-                            </div>
-
-                            {/* Desktop Checkout Action Card */}
-                            <div className="border-t border-stone-100 pt-3">
-                                <div className="flex justify-between items-center mb-4">
-                                    <span className="text-stone-600 font-bold text-sm">To Pay</span>
-                                    <div className="text-right">
-                                        <span className="text-xl sm:text-2xl font-black text-stone-900">
-                                            ₹{finalAmountToPay.toFixed(2)}
-                                        </span>
-                                        {(appliedDiscount > 0 || (useTokens && tokenDiscount > 0)) && (
-                                            <span className="block text-xs text-stone-400 line-through font-medium">
-                                                ₹{orderSubtotalWithDelivery.toFixed(2)}
-                                            </span>
-                                        )}
-                                    </div>
+                            </dl>
+                            <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-stone-200 bg-white px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] shadow-[0_-6px_16px_#301b1008] lg:static lg:mt-5 lg:border-0 lg:p-0 lg:shadow-none">
+                                <div aria-live="polite" className="shrink-0 lg:hidden">
+                                    <p className="text-xs font-semibold text-stone-600">{online ? "Pay online" : finalAmountToPay ? "On delivery" : "Total"}</p>
+                                    <strong className="text-xl tabular-nums">{money(finalAmountToPay)}</strong>
                                 </div>
-
-                                <Button
-                                    onClick={handleConfirm}
-                                    className="w-full bg-orange-600 hover:bg-orange-700 active:scale-[0.99] text-white shadow-lg shadow-orange-600/20 py-5 sm:py-6 text-base sm:text-lg font-black rounded-xl sm:rounded-2xl cursor-pointer transition-all"
-                                    disabled={isSubmitting}
-                                >
-                                    {isSubmitting ? (
-                                        <><Loader2 className="mr-2 h-5 w-5 animate-spin" /> Processing...</>
-                                    ) : paymentMethod === "online" ? (
-                                        <><Zap className="mr-2 h-5 w-5 fill-current" /> Pay ₹{finalAmountToPay.toFixed(2)} Online</>
-                                    ) : (
-                                        orderDetails.renewedFrom ? "Request renewal (COD)" : orderDetails.isSubscription ? "Subscribe Now (COD)" : "Confirm Order (COD)"
-                                    )}
-                                </Button>
-
-                                <div className="flex items-center justify-center gap-1.5 text-center text-xs text-stone-500 mt-3 font-medium">
-                                    <ShieldCheck className="w-3.5 h-3.5 text-green-600 shrink-0" />
-                                    <span>
-                                        {paymentMethod === "online"
-                                            ? "Secured by Razorpay • Earn 50 Tokens (₹5 Cashback) upon delivery!"
-                                            : "Cash on Delivery • Earn 50 Tokens (₹5 Cashback) upon delivery!"}
-                                    </span>
-                                </div>
-                                <p className="text-[11px] text-center text-stone-400 mt-2 font-medium">
-                                    Tommalu Kitchen • FSSAI Lic. No. 22226043000221
-                                </p>
+                                <button type="button" disabled={isSubmitting} onClick={handleConfirm}
+                                    className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#c94208] px-3 py-2 font-bold text-white hover:bg-orange-800 disabled:opacity-60">
+                                    {isSubmitting ? <><Loader2 size={17} className="animate-spin" /> Processing…</>
+                                        : <>{action}<span className="hidden lg:inline">· {money(finalAmountToPay)}</span><ChevronRight size={18} /></>}
+                                </button>
                             </div>
-                        </CardContent>
-                    </Card>
+                            {online && <p className="mt-3 flex items-center justify-center gap-1 text-xs text-stone-600">
+                                <ShieldCheck size={15} className="text-green-800" /> Payments secured by Razorpay
+                            </p>}
+                        </section>
+                        <p className="text-center text-xs text-stone-500">Tommalu Kitchen · FSSAI 22226043000221</p>
+                    </div>
                 </div>
             </div>
-        </div>
-
-        {/* Mobile Floating Bottom Bar for 1-Tap Checkout */}
-        <div className="fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-stone-200 px-3 sm:px-4 py-2.5 sm:py-3 shadow-[0_-8px_30px_rgba(0,0,0,0.12)] sm:hidden pb-[max(0.6rem,env(safe-area-inset-bottom))] animate-in slide-in-from-bottom-5 duration-300 w-full max-w-full box-border">
-            <div className="flex items-center justify-between gap-2.5 max-w-lg mx-auto w-full min-w-0">
-                <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="text-[10px] font-bold text-stone-400 uppercase tracking-wider">
-                            To Pay
-                        </span>
-                        {(appliedDiscount > 0 || (useTokens && tokenDiscount > 0)) && (
-                            <span className="text-[10px] font-black bg-green-100 text-green-700 px-1.5 py-0.2 rounded-full whitespace-nowrap">
-                                Save ₹{(appliedDiscount + tokenDiscount).toFixed(0)}
-                            </span>
-                        )}
+            <Dialog open={isOffersModalOpen} onOpenChange={setIsOffersModalOpen}>
+                <DialogContent className="flex max-h-[85dvh] w-[94vw] flex-col gap-0 overflow-hidden rounded-2xl bg-white p-0 sm:max-w-md">
+                    <div className="border-b border-stone-100 p-5">
+                        <DialogTitle className="pr-6 text-lg font-bold">{isSubscription ? "Referral & tokens" : "Coupons & tokens"}</DialogTitle>
+                        <DialogDescription className="text-sm text-stone-600">Use one code or redeem your tokens.</DialogDescription>
                     </div>
-                    <div className="flex items-baseline gap-1.5">
-                        <span className="text-lg sm:text-xl font-black text-stone-900 leading-tight">
-                            ₹{finalAmountToPay.toFixed(2)}
-                        </span>
-                        {(appliedDiscount > 0 || (useTokens && tokenDiscount > 0)) && (
-                            <span className="text-xs text-stone-400 line-through font-medium">
-                                ₹{orderSubtotalWithDelivery.toFixed(0)}
-                            </span>
-                        )}
-                    </div>
-                    <p className="text-[10px] text-stone-500 font-medium truncate">
-                        {paymentMethod === "online" ? "⚡ UPI Instant" : "💵 Cash on Delivery"}
-                    </p>
-                </div>
-
-                <Button
-                    type="button"
-                    onClick={handleConfirm}
-                    disabled={isSubmitting}
-                    className="bg-orange-600 hover:bg-orange-700 active:scale-95 text-white font-black px-4 sm:px-5 py-4 sm:py-5 rounded-xl sm:rounded-2xl shadow-lg shadow-orange-600/25 shrink-0 text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer transition-all"
-                >
-                    {isSubmitting ? (
-                        <><Loader2 className="w-4 h-4 animate-spin" /> Wait...</>
-                    ) : paymentMethod === "online" ? (
-                        <><Zap className="w-4 h-4 fill-current shrink-0" /> Pay ₹{finalAmountToPay.toFixed(0)}</>
-                    ) : (
-                        orderDetails.renewedFrom ? "Renew" : orderDetails.isSubscription ? "Subscribe" : "Place Order"
-                    )}
-                </Button>
-            </div>
-        </div>
-
-        {/* Zomato-style Offers & Coupons Modal */}
-        <Dialog open={isOffersModalOpen} onOpenChange={setIsOffersModalOpen}>
-            <DialogContent className="w-[94vw] sm:max-w-md mx-auto p-0 overflow-hidden rounded-2xl sm:rounded-3xl border border-stone-200 shadow-2xl bg-white max-h-[85vh] flex flex-col box-border max-w-full">
-                    {/* Header */}
-                    <div className="bg-gradient-to-r from-orange-50 via-amber-50 to-orange-50 p-3.5 sm:p-5 border-b border-orange-100/80 w-full max-w-full box-border">
-                        <DialogTitle className="text-base sm:text-lg font-black text-stone-900 flex items-center gap-2">
-                            <Tag className="w-4 h-4 sm:w-5 sm:h-5 text-orange-600 shrink-0" />
-                            <span>Coupons & Offers</span>
-                        </DialogTitle>
-                        <DialogDescription className="text-xs text-stone-500 mt-0.5">
-                            Select an offer below or enter a custom coupon code
-                        </DialogDescription>
-                    </div>
-
-                    {/* Scrollable Body */}
-                    <div className="p-3.5 sm:p-5 space-y-3.5 sm:space-y-4 overflow-y-auto flex-1 w-full max-w-full box-border">
-                        {/* Manual Coupon Input Box */}
-                        <div className="space-y-1.5">
-                            <Label className="text-xs font-bold text-stone-700 uppercase tracking-wider">
-                                Enter Coupon Code
-                            </Label>
-                            <div className="flex gap-2">
-                                <Input
-                                    placeholder="e.g. FIRST20, THALI30"
-                                    value={manualCouponInput}
-                                    onChange={(e) => setManualCouponInput(e.target.value.toUpperCase())}
-                                    disabled={isApplyingCoupon}
-                                    className="uppercase font-extrabold tracking-wide text-xs sm:text-sm bg-stone-50 border-stone-200 focus:bg-white h-10 sm:h-11 rounded-xl"
-                                />
-                                <Button
-                                    type="button"
-                                    onClick={() => handleApplySpecificCoupon(manualCouponInput)}
-                                    disabled={!manualCouponInput.trim() || isApplyingCoupon}
-                                    className="bg-orange-600 hover:bg-orange-700 active:scale-95 text-white font-bold px-4 sm:px-5 h-10 sm:h-11 rounded-xl shrink-0 cursor-pointer shadow-2xs text-xs sm:text-sm"
-                                >
-                                    {isApplyingCoupon ? <Loader2 className="w-4 h-4 animate-spin" /> : "Apply"}
-                                </Button>
-                            </div>
+                    <div className="min-h-0 space-y-4 overflow-y-auto p-4">
+                        <label htmlFor="offer-code" className="block text-sm font-semibold">{offerLabel}</label>
+                        <div className="-mt-2 flex items-end gap-2">
+                            <input id="offer-code" className={field} value={manualCouponInput} placeholder="Enter code"
+                                disabled={isApplyingCoupon} onChange={e => setManualCouponInput(e.target.value.toUpperCase())} />
+                            <button type="button" disabled={!manualCouponInput.trim() || isApplyingCoupon}
+                                className="min-h-12 cursor-pointer rounded-xl bg-orange-700 px-5 font-semibold text-white disabled:opacity-50"
+                                onClick={() => handleApplySpecificCoupon(manualCouponInput)}>
+                                {isApplyingCoupon ? "Checking…" : "Apply"}
+                            </button>
                         </div>
-
-                        {/* Tommalu Tokens Option */}
-                        <div className="p-3.5 rounded-2xl border border-amber-200 bg-amber-50/70 flex items-center justify-between gap-3 shadow-2xs">
-                            <div className="flex items-center gap-2.5 min-w-0">
-                                <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-800 flex items-center justify-center shrink-0">
-                                    <Coins className="w-5 h-5 text-amber-700" />
-                                </div>
-                                <div className="min-w-0">
-                                    <div className="flex items-center gap-1.5 flex-wrap">
-                                        <p className="text-xs font-black text-amber-950">Tommalu Tokens</p>
-                                        <span className="text-[10px] bg-amber-200 text-amber-900 font-extrabold px-1.5 py-0.2 rounded">
-                                            10 Tokens = ₹1
-                                        </span>
-                                    </div>
-                                    <p className="text-[11px] text-amber-800 font-medium">
-                                        Balance: {availableTokens} tokens (Save up to ₹{(availableTokens / 10).toFixed(2)})
-                                    </p>
-                                </div>
+                        <div className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-3">
+                            <div>
+                                <p className="flex items-center gap-1 text-sm font-bold"><Coins size={16} />{availableTokens} tokens</p>
+                                <p className="text-xs text-stone-700">Worth {money(availableTokens / 10)}</p>
                             </div>
-                            <Button
-                                type="button"
-                                size="sm"
-                                variant={useTokens ? "destructive" : "outline"}
-                                disabled={availableTokens <= 0 || appliedDiscount > 0}
+                            <button type="button" disabled={!availableTokens || isApplyingCoupon} className="min-h-11 cursor-pointer text-sm font-bold text-orange-800 disabled:text-stone-500"
                                 onClick={() => {
-                                    if (useTokens) {
-                                        setUseTokens(false);
-                                        toast.info("Tokens removed");
-                                    } else {
-                                        setUseTokens(true);
-                                        setCouponCode("");
-                                        setAppliedDiscount(0);
-                                        setIsOffersModalOpen(false);
-                                        toast.success("Tokens applied to your order!");
-                                    }
-                                }}
-                                className={`text-xs font-bold shrink-0 h-8 px-3 cursor-pointer ${!useTokens ? "border-amber-400 text-amber-900 hover:bg-amber-100" : ""
-                                    }`}
-                            >
-                                {useTokens ? "Remove" : "Redeem"}
-                            </Button>
+                                    setUseTokens(true);
+                                    setCouponCode("");
+                                    setAppliedDiscount(0);
+                                    setIsOffersModalOpen(false);
+                                }}>Redeem</button>
                         </div>
-                        {appliedDiscount > 0 && (
-                            <p className="text-[10px] text-stone-500 italic px-1">
-                                * Tokens cannot be used simultaneously with coupons.
-                            </p>
-                        )}
-
-                        {/* Curated Offers List */}
-                        <div className="space-y-3 pt-2">
-                            <Label className="text-xs font-extrabold text-stone-400 uppercase tracking-wider block">
-                                Available Offers
-                            </Label>
-
-                            {availableOffersList.map((offer) => {
-                                const isCurrent = couponCode === offer.code && appliedDiscount > 0;
-                                return (
-                                    <div
-                                        key={offer.code}
-                                        className={`p-3.5 rounded-2xl border transition-all flex flex-col justify-between gap-2.5 shadow-2xs ${isCurrent
-                                            ? "bg-emerald-50/70 border-emerald-300 ring-1 ring-emerald-300"
-                                            : offer.isEligible
-                                                ? "bg-white border-stone-200 hover:border-orange-300"
-                                                : "bg-stone-50/70 border-stone-200 opacity-75"
-                                            }`}
-                                    >
-                                        <div className="flex items-start justify-between gap-3">
-                                            <div className="min-w-0">
-                                                <div className="flex items-center gap-2 flex-wrap">
-                                                    <span className="text-xs font-black px-2.5 py-0.5 rounded-lg bg-orange-100 text-orange-900 border border-orange-200 uppercase tracking-wide">
-                                                        {offer.code}
-                                                    </span>
-                                                    <span className="text-[11px] font-bold text-emerald-700">
-                                                        {offer.badge}
-                                                    </span>
-                                                </div>
-                                                <p className="text-xs font-bold text-stone-900 mt-1">
-                                                    {offer.title}
-                                                </p>
-                                                <p className="text-[11px] text-stone-500 mt-0.5 leading-snug">
-                                                    {offer.desc}
-                                                </p>
-                                            </div>
-
-                                            <div className="shrink-0 pt-0.5">
-                                                {isCurrent ? (
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        variant="destructive"
-                                                        onClick={handleRemoveDiscount}
-                                                        className="text-xs font-bold h-7 px-3 cursor-pointer"
-                                                    >
-                                                        Remove
-                                                    </Button>
-                                                ) : (
-                                                    <Button
-                                                        type="button"
-                                                        size="sm"
-                                                        disabled={!offer.isEligible || isApplyingCoupon}
-                                                        onClick={() => handleApplySpecificCoupon(offer.code)}
-                                                        className={`text-xs font-black h-7 px-3.5 cursor-pointer ${offer.isEligible
-                                                            ? "bg-orange-600 hover:bg-orange-700 text-white shadow-2xs"
-                                                            : "bg-stone-200 text-stone-400 cursor-not-allowed"
-                                                            }`}
-                                                    >
-                                                        APPLY
-                                                    </Button>
-                                                )}
-                                            </div>
-                                        </div>
-
-                                        {!offer.isEligible && (
-                                            <div className="pt-2 border-t border-stone-200/60 flex items-center gap-1.5 text-[11px] text-amber-700 font-semibold">
-                                                <span>⚠️</span>
-                                                <span>{offer.ineligibleHint}</span>
-                                            </div>
-                                        )}
-                                    </div>
-                                );
-                            })}
-                        </div>
+                        {!isSubscription && availableOffersList.map(offer => (
+                            <div key={offer.code} className="flex items-start justify-between gap-2 border-t border-stone-100 pt-3">
+                                <div className="min-w-0 text-sm">
+                                    <p className="font-bold text-orange-800">{offer.code}</p>
+                                    <p>{offer.title}</p>
+                                    <p className="mt-1 text-xs text-stone-600">{offer.isEligible ? offer.desc : offer.ineligibleHint}</p>
+                                </div>
+                                <button type="button" disabled={!offer.isEligible || isApplyingCoupon} aria-label={'Apply ' + offer.code}
+                                    className="min-h-11 cursor-pointer px-2 text-sm font-bold text-orange-800 disabled:text-stone-400"
+                                    onClick={() => handleApplySpecificCoupon(offer.code)}>Apply</button>
+                            </div>
+                        ))}
                     </div>
                 </DialogContent>
             </Dialog>
-        </div>
+        </main>
     );
 }
-
-
