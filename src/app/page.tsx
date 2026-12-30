@@ -16,7 +16,7 @@ export default function Home() {
       <Header />
       <main className="w-full overflow-x-hidden">
         <HeroSection />
-        <section id="homemadefood" className="py-20 bg-stone-50 w-full overflow-hidden">
+        <section id="homemadefood" className="pt-8 md:pt-14 pb-20 bg-stone-50 w-full overflow-hidden">
           <HomemadeSection />
         </section>
         <SubscriptionPlansSection />
