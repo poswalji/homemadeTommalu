@@ -1,249 +1,170 @@
 "use client";
 
-import React, { useState } from 'react';
-import { subscriptionDetails } from '@/lib/subscription-checkout';
-import { useSubscriptionPlans, useMySubscriptions, useSubmitPauseRequest } from '@/hooks/api/use-homemade-food';
-import { Card, CardContent } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { CalendarDays, Utensils, Clock, CheckCircle2, AlertCircle, PauseCircle } from 'lucide-react';
-import { format } from 'date-fns';
-import { useRouter } from 'next/navigation';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { toast } from 'sonner';
+import { useState } from "react";
+import { ArrowRight, CalendarDays, ChevronDown, Plus, Utensils } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { subscriptionDetails } from "@/lib/subscription-checkout";
+import { useSubscriptionPlans, useMySubscriptions, useSubmitPauseRequest } from "@/hooks/api/use-homemade-food";
+import type { Subscription } from "@/services/api/homemade-food.api";
+import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+
+type Plan = Subscription & {
+  paymentStatus?: string;
+  renewedBy?: string;
+  pausedDaysUsed?: number;
+  pauseRequests?: { date: string; status: string }[];
+};
+
+const button = "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold disabled:cursor-not-allowed disabled:opacity-50";
+const primary = button + " bg-[#c94208] text-white hover:bg-orange-800";
+const input = "mt-1.5 min-h-12 w-full min-w-0 rounded-xl border border-stone-300 bg-white px-3 text-base font-normal";
+const dateText = (value: string) => value ? new Date(value.slice(0,10) + 'T12:00:00').toLocaleDateString('en-IN', {day:'numeric',month:'short',year:'numeric'}) : 'To be confirmed';
+const slot = (type: string) => type === 'both' ? 'Lunch + Dinner' : type === 'lunch' ? 'Lunch' : 'Dinner';
+const pending = (plan: Plan) => (plan.pauseRequests || []).filter(p => p.status === 'pending').length;
+const limitReached = (plan: Plan) => (plan.pausedDaysUsed || 0) + pending(plan) >= 2;
 
 export default function MySubscriptionsPage() {
-    const { data: subscriptionsData, isLoading } = useMySubscriptions();
-    const { data: plansData } = useSubscriptionPlans();
-    const plans = plansData?.data || [];
-    const [renewal, setRenewal] = useState<any>(null);
-    const today = new Date(Date.now() + 19800000).toISOString().slice(0,10);
-    const submitPauseMutation = useSubmitPauseRequest();
-    const router = useRouter();
-    const subscriptions = subscriptionsData?.data || [];
+  const subscriptions = useMySubscriptions();
+  const options = useSubscriptionPlans();
+  const submitPause = useSubmitPauseRequest();
+  const router = useRouter();
+  const [renewal, setRenewal] = useState<Plan | null>(null);
+  const [pauseId, setPauseId] = useState('');
+  const [date, setDate] = useState('');
+  const [reason, setReason] = useState('');
+  const ist = Date.now() + 19800000;
+  const today = new Date(ist).toISOString().slice(0,10);
+  const tomorrow = new Date(ist + 86400000).toISOString().slice(0,10);
+  const statusOf = (plan: Plan) => {
+    if (plan.status !== 'active') return plan.status;
+    if (plan.startDate?.slice(0,10) > today) return 'scheduled';
+    if (plan.endDate?.slice(0,10) < today) return 'expired';
+    return 'active';
+  };
+  const rank = ['active','scheduled','paused','pending','expired','completed','cancelled','rejected'];
+  const plans: Plan[] = [...(subscriptions.data?.data || [])].sort((a,b) =>
+    rank.indexOf(statusOf(a)) - rank.indexOf(statusOf(b)) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  const pause = plans.find(p => p._id === pauseId);
+  const minDate = pause && pause.startDate?.slice(0,10) > tomorrow ? pause.startDate.slice(0,10) : tomorrow;
+  const maxDate = pause?.endDate?.slice(0,10);
+  const duplicate = pause?.pauseRequests?.some(p => p.date.slice(0,10) === date && p.status !== 'rejected');
+  const available = (options.data?.data || []).filter(p => p.planType === renewal?.planType && p.isActive !== false);
 
-    const [isPauseModalOpen, setIsPauseModalOpen] = useState(false);
-    const [selectedSubId, setSelectedSubId] = useState<string | null>(null);
-    const [pauseDate, setPauseDate] = useState('');
-    const [pauseReason, setPauseReason] = useState('');
-
-    const handleOpenPauseModal = (subId: string) => {
-        setSelectedSubId(subId);
-        setPauseDate('');
-        setPauseReason('');
-        setIsPauseModalOpen(true);
-    };
-
-    const handleSubmitPause = async () => {
-        if (!selectedSubId || !pauseDate) {
-            toast.error('Please select a date.');
-            return;
-        }
-        try {
-            await submitPauseMutation.mutateAsync({ id: selectedSubId, date: pauseDate, reason: pauseReason });
-            toast.success('Pause request submitted successfully.');
-            setIsPauseModalOpen(false);
-        } catch (error: any) {
-            toast.error(error.response?.data?.message || 'Failed to submit pause request.');
-        }
-    };
-
-    if (isLoading) {
-        return (
-            <div className="container mx-auto p-4 max-w-4xl space-y-4">
-                <h1 className="text-2xl font-bold mb-6">My Subscriptions</h1>
-                {[1, 2].map((i) => (
-                    <div key={i} className="h-40 bg-gray-100 rounded-xl animate-pulse" />
-                ))}
-            </div>
-        );
+  async function requestDayOff() {
+    if (!pause || !date || duplicate || date < minDate || (maxDate && date > maxDate) || limitReached(pause) || submitPause.isPending) return;
+    try {
+      await submitPause.mutateAsync({ id: pause._id, date, reason: reason.trim() });
+      toast.success("Day off requested");
+      setPauseId('');
+    } catch (error: any) {
+      toast.error(error.response?.data?.message || 'Could not submit request');
     }
+  }
 
-    return (
-        <div className="container mx-auto p-4 max-w-4xl min-h-screen pb-20">
-            <div className="flex justify-between items-center mb-6">
-                <h1 className="text-2xl font-bold text-gray-800">My Subscriptions</h1>
-                <Button onClick={() => router.push('/#subscription-plans')} variant="outline">
-                    Browse Plans
-                </Button>
-            </div>
-
-            {subscriptions.length === 0 ? (
-                <div className="text-center py-16 bg-white rounded-2xl shadow-sm border border-gray-100">
-                    <Utensils className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-                    <h3 className="text-lg font-semibold text-gray-700">No Active Subscriptions</h3>
-                    <p className="text-gray-500 mb-6 max-w-md mx-auto">
-                        Enjoy daily homemade meals delivered to your doorstep. Subscribe to a plan today!
-                    </p>
-                    <Button
-                        onClick={() => router.push('/#subscription-plans')}
-                        className="bg-orange-600 hover:bg-orange-700 text-white"
-                    >
-                        View Plans
-                    </Button>
-                </div>
-            ) : (
-                <div className="grid gap-6">
-                    {subscriptions.map((sub: any) => (
-                        <Card key={sub._id} className="overflow-hidden border-none shadow-md hover:shadow-lg transition-shadow duration-300">
-                            <div className={`h-2 w-full ${sub.status === 'active' ? 'bg-green-500' :
-                                sub.status === 'pending' ? 'bg-yellow-500' : 'bg-gray-300'
-                                }`} />
-                            <CardContent className="p-6">
-                                <div className="flex flex-col md:flex-row justify-between md:items-start gap-4 mb-4">
-                                    <div>
-                                        <div className="flex items-center gap-2 mb-1">
-                                            <h3 className="text-xl font-bold text-gray-800">
-                                                {sub.planName || 'Homemade Meal Subscription'}
-                                            </h3>
-                                            <Badge variant={sub.status === 'active' ? 'default' : 'secondary'} className={`
-                                                ${sub.status === 'active' ? 'bg-green-100 text-green-700 hover:bg-green-100' : ''}
-                                                ${sub.status === 'pending' ? 'bg-yellow-100 text-yellow-700 hover:bg-yellow-100' : ''}
-                                                capitalize
-                                            `}>
-                                                {sub.status === 'active' && sub.startDate.slice(0,10) > today ? 'Scheduled' : sub.status}
-                                            </Badge>
-                                        </div>
-                                        <p className="text-gray-500 text-sm">ID: {sub._id.slice(-8).toUpperCase()}</p>
-                                    </div>
-                                    <div className="text-right flex flex-col items-end justify-between">
-                                        <div>
-                                            <p className="text-2xl font-bold text-orange-600">₹{sub.price}</p>
-                                            <p className="text-sm text-gray-500">for {sub.duration} days</p>
-                                        {sub.paymentStatus && <p className="text-xs text-gray-600">{sub.paymentStatus === 'refund_required' ? 'Refund pending' : sub.paymentStatus === 'paid' ? 'Paid' : 'Payment pending'}</p>}
-                                        {sub.renewedBy ? <p className="mt-2 text-sm">Renewal submitted</p> :
-                                            ['active','expired','completed'].includes(sub.status) && sub.startDate.slice(0,10) <= today &&
-                                            <Button className="mt-3 bg-orange-600 hover:bg-orange-700" onClick={() => setRenewal(sub)}>Renew plan</Button>}
-                                        </div>
-                                        {sub.status === 'active' && (
-                                            <Button size="sm" variant="outline" onClick={() => handleOpenPauseModal(sub._id)} className="mt-4 border-orange-200 text-orange-700 hover:bg-orange-50 w-full">
-                                                <PauseCircle className="w-4 h-4 mr-2" /> Request Off
-                                            </Button>
-                                        )}
-                                    </div>
-                                </div>
-
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-gray-50 p-4 rounded-xl mb-4">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-8 h-8 rounded-full bg-orange-100 flex items-center justify-center text-orange-600">
-                                            <Utensils className="w-4 h-4" />
-                                        </div>
-                                        <div>
-                                            <p className="text-xs text-gray-500 uppercase font-semibold">Details</p>
-                                            <p className="font-medium text-gray-700 capitalize">
-                                                {sub.planType === 'both' ? 'Lunch + Dinner' : sub.planType} Plan • {sub.quantity} Tiffin(s)
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-8 h-8 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
-                                            <CalendarDays className="w-4 h-4" />
-                                        </div>
-                                        <div>
-                                            <p className="text-xs text-gray-500 uppercase font-semibold">Duration</p>
-                                            <p className="font-medium text-gray-700">
-                                                {format(new Date(sub.startDate.slice(0,10) + 'T12:00:00'), 'MMM dd')} - {format(new Date(sub.endDate.slice(0,10) + 'T12:00:00'), 'MMM dd, yyyy')}
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                <div className="flex items-start gap-2 text-sm text-gray-600 bg-white border border-gray-100 p-3 rounded-lg">
-                                    <div className="mt-0.5 min-w-[16px]">
-                                        {sub.status === 'active' ? (
-                                            <CheckCircle2 className="w-4 h-4 text-green-500" />
-                                        ) : (
-                                            <AlertCircle className="w-4 h-4 text-yellow-500" />
-                                        )}
-                                    </div>
-                                    <p>
-                                        {sub.status === 'active' ? (sub.startDate.slice(0,10) > today ? 'Your next plan is scheduled.' : 'Your plan is active.') :
-                                            sub.status === 'pending' ? 'Awaiting kitchen approval.' : 'Plan ' + sub.status + '.'}
-                                    </p>
-                                </div>
-
-                                {sub.pauseRequests && sub.pauseRequests.length > 0 && (
-                                    <div className="mt-4 pt-4 border-t border-gray-100">
-                                        <p className="text-sm font-semibold text-gray-700 mb-2">Off Days Requested ({sub.pausedDaysUsed || 0}/2 used)</p>
-                                        <div className="space-y-2">
-                                            {sub.pauseRequests.map((pr: any, idx: number) => (
-                                                <div key={idx} className="flex items-center justify-between text-sm bg-gray-50 p-2 rounded">
-                                                    <span className="text-gray-600">{format(new Date(pr.date), 'dd MMM yyyy')}</span>
-                                                    <Badge variant={pr.status === 'approved' ? 'default' : pr.status === 'rejected' ? 'destructive' : 'secondary'} className={`text-xs ${pr.status === 'approved' ? 'bg-green-100 text-green-700 hover:bg-green-100' : ''}`}>
-                                                        {pr.status}
-                                                    </Badge>
-                                                </div>
-                                            ))}
-                                        </div>
-                                    </div>
-                                )}
-                            </CardContent>
-                        </Card>
-                    ))}
-                </div>
-            )}
-
-            {/* Pause Request Modal */}
-            <Dialog open={!!renewal} onOpenChange={open => { if (!open) setRenewal(null); }}>
-                <DialogContent className="max-w-sm max-h-[85vh] overflow-y-auto">
-                    <DialogHeader>
-                        <DialogTitle>Renew your {renewal?.planType === 'both' ? 'lunch + dinner' : renewal?.planType} plan</DialogTitle>
-                        <DialogDescription>
-                            {renewal && renewal.endDate.slice(0,10) >= today
-                                ? 'Your current plan runs through ' + renewal.endDate.slice(0,10) + '. Your next plan starts the following day or on approval, whichever comes later.'
-                                : 'Your renewed plan starts on approval.'} Choose a duration to review delivery details and payment.
-                        </DialogDescription>
-                    </DialogHeader>
-                    {plans.filter(p => p.planType === renewal?.planType).map(p => (
-                        <button key={p._id} className="rounded-xl border border-orange-200 p-4 text-left hover:bg-orange-50"
-                            onClick={() => {
-                                sessionStorage.setItem('checkoutOrderDetails', JSON.stringify(subscriptionDetails(p, renewal)));
-                                router.push('/checkout');
-                            }}>
-                            <strong className="block">{p.title} · {p.duration || 30} days</strong>
-                            <span>₹{p.price * (renewal?.quantity || 1)} total · ₹{(p.price / ((p.duration || 30) * (p.planType === 'both' ? 2 : 1))).toFixed(2)} per meal</span>
-                        </button>
-                    ))}
-                    {!plans.some(p => p.planType === renewal?.planType) && <p>No matching plans are available right now.</p>}
-                </DialogContent>
-            </Dialog>
-            <Dialog open={isPauseModalOpen} onOpenChange={setIsPauseModalOpen}>
-                <DialogContent>
-                    <DialogHeader>
-                        <DialogTitle>Request a Day Off</DialogTitle>
-                        <DialogDescription>
-                            You can request up to 2 days off during your subscription. If approved, your plan will be extended automatically.
-                        </DialogDescription>
-                    </DialogHeader>
-                    <div className="space-y-4 py-4">
-                        <div className="space-y-2">
-                            <Label>Date</Label>
-                            <Input 
-                                type="date" 
-                                value={pauseDate} 
-                                onChange={(e) => setPauseDate(e.target.value)} 
-                                min={new Date(Date.now() + 86400000).toISOString().split('T')[0]} 
-                            />
-                        </div>
-                        <div className="space-y-2">
-                            <Label>Reason (Optional)</Label>
-                            <Input 
-                                placeholder="E.g. Going out of town" 
-                                value={pauseReason} 
-                                onChange={(e) => setPauseReason(e.target.value)} 
-                            />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setIsPauseModalOpen(false)}>Cancel</Button>
-                        <Button onClick={handleSubmitPause} disabled={!pauseDate || submitPauseMutation.isPending} className="bg-orange-600 hover:bg-orange-700 text-white">
-                            {submitPauseMutation.isPending ? 'Submitting...' : 'Submit Request'}
-                        </Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+  return (
+    <div className="mx-auto max-w-3xl space-y-4 pt-1 text-[#301b10] sm:pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Tiffin plans</h1>
+        <Link href="/#subscription-plans" className={button + " bg-orange-100 text-orange-900"}><Plus size={16} /> Browse plans</Link>
+      </div>
+      {subscriptions.isLoading ? <p role="status">Loading plans…</p> : subscriptions.isError ? (
+        <button className={button + " text-orange-800"} onClick={() => subscriptions.refetch()}>Couldn’t load your plans · Retry</button>
+      ) : !plans.length ? (
+        <div className="rounded-2xl border border-stone-200 bg-white p-7 text-center">
+          <Utensils size={28} className="mx-auto mb-3 text-orange-700" />
+          <h2 className="font-bold">No subscriptions yet</h2>
+          <p className="mt-1 text-sm text-stone-600">Browse tiffin plans to start regular deliveries.</p>
         </div>
-    );
+      ) : plans.map(plan => {
+        const state = statusOf(plan);
+        const current = state === 'active' || state === 'scheduled';
+        const renew = !plan.renewedBy && ['active','expired','completed'].includes(state) && plan.startDate?.slice(0,10) <= today;
+        const canPause = current && plan.endDate?.slice(0,10) >= tomorrow && !limitReached(plan);
+        return (
+          <article key={plan._id} className="overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-xs">
+            <div className={current ? "bg-[#402314] p-4 text-white sm:p-6" : "bg-[#fff2df] p-4 sm:p-6"}>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-semibold">{slot(plan.planType)} · {plan.duration} days</span>
+                <span className="rounded-full bg-white px-2.5 py-1 text-xs font-bold text-stone-800 capitalize">{state}</span>
+              </div>
+              <div className="mt-3 flex items-start justify-between gap-3">
+                <h2 className="min-w-0 text-xl font-bold leading-tight tracking-tight wrap-anywhere">{plan.planName || 'Homemade tiffin'}</h2>
+                {plan.price != null && <strong className="text-xl">₹{plan.price.toLocaleString('en-IN')}</strong>}
+              </div>
+              <p className="mt-2 text-sm">{plan.quantity || 1} tiffin{plan.quantity > 1 ? 's' : ''}
+                {plan.paymentStatus && (' · ' + (plan.paymentStatus === 'refund_required' ? 'Refund pending' : plan.paymentStatus === 'paid' ? 'Paid' : 'Payment pending'))}
+              </p>
+            </div>
+            <div className="space-y-3 p-4 sm:p-6">
+              {state === 'pending' ? <p className="text-sm">Awaiting kitchen approval</p> : (
+                <div className="flex items-center gap-2 text-sm font-semibold"><CalendarDays size={17} className="shrink-0 text-orange-700" />
+                  {dateText(plan.startDate)} – {dateText(plan.endDate)}
+                </div>
+              )}
+              <p className="text-xs text-stone-500">Plan #{plan._id.slice(-8).toUpperCase()}</p>
+              {(current || !!plan.pauseRequests?.length) && (
+                <details className="group border-y border-stone-100">
+                  <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm text-stone-700">
+                    Days off · {plan.pausedDaysUsed || 0}/2 used{pending(plan) > 0 && ' · ' + pending(plan) + ' pending'}
+                    <ChevronDown size={16} className="ml-auto shrink-0 group-open:rotate-180" />
+                  </summary>
+                  {plan.pauseRequests?.length ? plan.pauseRequests.map((p,i) => (
+                    <p key={i} className="flex justify-between pb-3 text-sm">{dateText(p.date)}<span className="font-semibold capitalize">{p.status}</span></p>
+                  )) : <p className="pb-3 text-sm text-stone-600">No days off requested.</p>}
+                </details>
+              )}
+              {plan.renewedBy && <p className="text-sm font-semibold text-green-800">Renewal submitted</p>}
+              {(renew || canPause) && (
+                <div className="flex flex-wrap gap-2">
+                  {canPause && <button className={button + " flex-1 border border-stone-200"} onClick={() => {
+                    setDate(''); setReason(''); setPauseId(plan._id);
+                  }}>Request day off</button>}
+                  {renew && <button className={primary + " flex-1"} onClick={() => setRenewal(plan)}>Renew plan <ArrowRight size={16} /></button>}
+                </div>
+              )}
+            </div>
+          </article>
+        );
+      })}
+      <Dialog open={!!renewal} onOpenChange={open => {if (!open) setRenewal(null);}}>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-2xl sm:max-w-md">
+          <DialogTitle>Renew {renewal && slot(renewal.planType)}</DialogTitle>
+          <DialogDescription>
+            {renewal && renewal.endDate?.slice(0,10) >= today
+              ? 'Your next plan starts after ' + dateText(renewal.endDate) + ' or on approval, whichever is later.'
+              : 'Your next plan starts on approval.'} Choose a plan to review at checkout.
+          </DialogDescription>
+          {options.isLoading ? <p>Loading plans…</p> : options.isError ? <button className={button} onClick={() => options.refetch()}>Retry</button>
+            : !available.length ? <p>No matching plans available right now.</p> : available.map(p => (
+              <button key={p._id} className="cursor-pointer rounded-xl border border-orange-200 bg-orange-50 p-4 text-left wrap-anywhere" onClick={() => {
+                if (!renewal) return;
+                sessionStorage.setItem('checkoutOrderDetails', JSON.stringify(subscriptionDetails(p, renewal)));
+                router.push('/checkout');
+              }}>
+                <strong className="block">{p.title} · {p.duration || 30} days</strong>
+                <span className="text-sm">₹{p.price * (renewal?.quantity || 1)} total · ₹{(p.price / ((p.duration || 30) * (p.planType === 'both' ? 2 : 1))).toFixed(2)} per meal</span>
+              </button>
+            ))}
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!pause} onOpenChange={open => {if (!open) setPauseId('');}}>
+        <DialogContent className="max-h-[85dvh] overflow-y-auto rounded-2xl sm:max-w-md">
+          <DialogTitle>Request a day off</DialogTitle>
+          <DialogDescription>Up to 2 days per plan. Each approved day extends your plan by one day.</DialogDescription>
+          <label className="min-w-0 text-sm font-semibold">Date
+            <input type="date" className={input} min={minDate} max={maxDate} value={date} onChange={e => setDate(e.target.value)} />
+          </label>
+          {duplicate && <p role="alert" className="text-sm text-red-700">Already requested for this date.</p>}
+          <label className="text-sm font-semibold">Reason (optional)
+            <input className={input} value={reason} onChange={e => setReason(e.target.value)} placeholder="Going out of town" />
+          </label>
+          <button disabled={!date || duplicate || date < minDate || (!!maxDate && date > maxDate) || submitPause.isPending}
+            onClick={requestDayOff} className={primary}>{submitPause.isPending ? 'Submitting…' : 'Submit request'}</button>
+          <button className={button} onClick={() => setPauseId('')}>Cancel</button>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
 }

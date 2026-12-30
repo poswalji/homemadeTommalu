@@ -2,19 +2,14 @@
 
 import { useState, useEffect } from 'react';
 import { useAuthMe, useUpdateProfile, useChangePassword } from '@/hooks/api';
-import { Card } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Spinner } from '@/components/ui/spinner';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Alert } from '@/components/ui/alert';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { AddressManager } from '@/components/customer/address-manager';
 import { DisputeManager } from '@/components/customer/dispute-manager';
-import { User, Mail, Phone, Save, Lock, Coins } from 'lucide-react';
+import { ChevronDown, Coins, LockKeyhole, Save } from 'lucide-react';
+import Link from 'next/link';
 
 export default function CustomerProfilePage() {
-  const { data: authData, isLoading } = useAuthMe();
+  const [view, setView] = useState("Details");
+  const { data: authData, isLoading, isError, refetch } = useAuthMe();
   const updateProfile = useUpdateProfile();
   const changePassword = useChangePassword();
 
@@ -89,246 +84,92 @@ export default function CustomerProfilePage() {
     }
   };
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <Spinner size="lg" />
-      </div>
-    );
-  }
-
   const user = authData?.user;
+  const panel = 'rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:p-6';
+  const field = 'mt-1.5 min-h-12 w-full min-w-0 rounded-xl border border-stone-300 px-3 py-2 text-base font-normal outline-orange-700';
+  const submit = 'flex min-h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#c94208] px-5 font-bold text-white hover:bg-orange-800 disabled:opacity-60 sm:w-auto';
+  const passwords = [
+    ['currentPassword', 'Current password'],
+    ['newPassword', 'New password'],
+    ['confirmPassword', 'Confirm new password'],
+  ] as const;
+  if (isLoading) return <p role="status">Loading profile…</p>;
+  if (isError) return <button className={submit} onClick={() => refetch()}>Couldn’t load profile · Retry</button>;
+  if (!user) return <Link className={submit} href="/login?returnUrl=%2Fcustomer%2Fprofile">Sign in to see your profile</Link>;
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-bold text-gray-900">My Profile</h1>
-          <p className="text-gray-600 mt-2">Manage your account settings</p>
-        </div>
-        
-        {/* Tokens Card */}
-        <div className="bg-orange-50 border border-orange-200 rounded-xl p-4 flex items-center gap-4 shadow-sm shrink-0">
-          <div className="bg-orange-100 p-3 rounded-full text-orange-600">
-            <Coins className="w-6 h-6" />
-          </div>
-          <div>
-            <p className="text-sm font-medium text-orange-900 uppercase tracking-wide">Tommalu Tokens</p>
-            <div className="flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-orange-700">{user?.tokens ?? 200}</span>
-              <span className="text-sm font-medium text-orange-600/80">(₹{((user?.tokens ?? 200) / 10).toFixed(2)})</span>
-            </div>
-            <p className="text-xs text-orange-600 mt-0.5 font-medium">10 Tokens = ₹1. Use on your next order!</p>
+    <div className="mx-auto max-w-3xl space-y-4 pt-1 text-[#301b10] sm:pt-4">
+      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">My profile</h1>
+      <section className="overflow-hidden rounded-3xl bg-[#402314] text-white">
+        <div className="flex items-center gap-3 p-4 sm:p-6">
+          <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-full bg-[#ffb351] text-lg font-bold text-[#402314]">
+            {user.name?.trim().split(/\s+/).slice(0,2).map(word => word[0]).join('').toUpperCase() || 'T'}
+          </span>
+          <div className="min-w-0 wrap-anywhere">
+            <h2 className="text-lg font-bold">{user.name}</h2>
+            <p className="text-sm text-orange-100">{user.email}</p>
           </div>
         </div>
+        {user.tokens != null && (
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#fff0d7] px-4 py-3 text-sm font-bold text-orange-950 sm:px-6">
+            <span className="flex items-center gap-2"><Coins size={18} />{user.tokens.toLocaleString('en-IN')} tokens</span>
+            <span>Worth ₹{(user.tokens / 10).toFixed(2)}</span>
+          </div>
+        )}
+      </section>
+      <div role="group" aria-label="Profile sections" className="flex gap-1 rounded-2xl border border-stone-200 bg-white p-1">
+        {['Details','Addresses','Disputes'].map(tab => (
+          <button key={tab} onClick={() => {
+            if (view !== tab) {
+              setPasswordData({currentPassword:'', newPassword:'', confirmPassword:''});
+              setPasswordError('');
+              setView(tab);
+            }
+          }} aria-pressed={view === tab}
+            className="min-h-11 flex-1 cursor-pointer rounded-xl text-sm font-bold aria-pressed:bg-[#402314] aria-pressed:text-white">{tab}</button>
+        ))}
       </div>
-
-      <Tabs defaultValue="details" className="w-full">
-        <TabsList className="grid w-full grid-cols-3 mb-8">
-          <TabsTrigger value="details">Profile Details</TabsTrigger>
-          <TabsTrigger value="addresses">Addresses</TabsTrigger>
-          <TabsTrigger value="disputes">Disputes</TabsTrigger>
-        </TabsList>
-
-        {/* Tab: Profile Details */}
-        <TabsContent value="details">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            {/* Profile Information */}
-            <Card className="p-6">
-              <div className="flex items-center gap-3 mb-6">
-                <User className="w-6 h-6 text-gray-600" />
-                <h2 className="text-xl font-semibold">Profile Information</h2>
+      {view === 'Details' ? (
+        <>
+          <section className={panel}>
+            <h2 className="mb-4 text-lg font-bold tracking-tight">Contact details</h2>
+            <form onSubmit={handleProfileSubmit} className="space-y-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <label className="min-w-0 text-sm font-semibold">Full name
+                  <input required id="name" autoComplete="name" className={field} value={profileData.name}
+                    onChange={e => setProfileData({...profileData,name:e.target.value})} />
+                </label>
+                <label className="min-w-0 text-sm font-semibold">Mobile number
+                  <input id="phone" type="tel" autoComplete="tel" className={field} placeholder="Your phone number" value={profileData.phone}
+                    onChange={e => setProfileData({...profileData,phone:e.target.value})} />
+                </label>
               </div>
-
-              {profileSuccess && (
-                <Alert variant="success" className="mb-4">
-                  Profile updated successfully!
-                </Alert>
-              )}
-
-              <form onSubmit={handleProfileSubmit} className="space-y-4">
-                <div>
-                  <Label htmlFor="email">Email</Label>
-                  <div className="relative mt-1">
-                    <Mail className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                    <Input
-                      id="email"
-                      type="email"
-                      value={user?.email || ''}
-                      disabled
-                      className="pl-10 bg-gray-50"
-                    />
-                  </div>
-                  <p className="text-xs text-gray-500 mt-1">
-                    Email cannot be changed
-                  </p>
-                </div>
-
-                <div>
-                  <Label htmlFor="name">Name</Label>
-                  <div className="relative mt-1">
-                    <User className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                    <Input
-                      id="name"
-                      value={profileData.name}
-                      onChange={(e) =>
-                        setProfileData({ ...profileData, name: e.target.value })
-                      }
-                      placeholder="Your name"
-                      required
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <Label htmlFor="phone">Phone</Label>
-                  <div className="relative mt-1">
-                    <Phone className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400 w-5 h-5" />
-                    <Input
-                      id="phone"
-                      type="tel"
-                      value={profileData.phone}
-                      onChange={(e) =>
-                        setProfileData({ ...profileData, phone: e.target.value })
-                      }
-                      placeholder="Your phone number"
-                      className="pl-10"
-                    />
-                  </div>
-                </div>
-
-                <Button
-                  type="submit"
-                  disabled={updateProfile.isPending}
-                  className="w-full"
-                >
-                  {updateProfile.isPending ? (
-                    <>
-                      <Spinner size="sm" className="mr-2" />
-                      Saving...
-                    </>
-                  ) : (
-                    <>
-                      <Save className="w-4 h-4 mr-2" />
-                      Save Changes
-                    </>
-                  )}
-                </Button>
-              </form>
-            </Card>
-
-            {/* Change Password */}
-            <Card className="p-6">
-              <div className="flex items-center gap-3 mb-6">
-                <Lock className="w-6 h-6 text-gray-600" />
-                <h2 className="text-xl font-semibold">Change Password</h2>
-              </div>
-
-              {passwordSuccess && (
-                <Alert variant="success" className="mb-4">
-                  Password changed successfully!
-                </Alert>
-              )}
-
-              {passwordError && (
-                <Alert variant="error" className="mb-4">
-                  {passwordError}
-                </Alert>
-              )}
-
-              <form onSubmit={handlePasswordSubmit} className="space-y-4">
-                <div>
-                  <Label htmlFor="currentPassword">Current Password</Label>
-                  <Input
-                    id="currentPassword"
-                    type="password"
-                    value={passwordData.currentPassword}
-                    onChange={(e) =>
-                      setPasswordData({
-                        ...passwordData,
-                        currentPassword: e.target.value,
-                      })
-                    }
-                    placeholder="Enter current password"
-                    required
-                    className="mt-1"
-                  />
-                </div>
-
-                <div>
-                  <Label htmlFor="newPassword">New Password</Label>
-                  <Input
-                    id="newPassword"
-                    type="password"
-                    value={passwordData.newPassword}
-                    onChange={(e) =>
-                      setPasswordData({
-                        ...passwordData,
-                        newPassword: e.target.value,
-                      })
-                    }
-                    placeholder="Enter new password"
-                    required
-                    minLength={6}
-                    className="mt-1"
-                  />
-                  <p className="text-xs text-gray-500 mt-1">
-                    Must be at least 6 characters
-                  </p>
-                </div>
-
-                <div>
-                  <Label htmlFor="confirmPassword">Confirm New Password</Label>
-                  <Input
-                    id="confirmPassword"
-                    type="password"
-                    value={passwordData.confirmPassword}
-                    onChange={(e) =>
-                      setPasswordData({
-                        ...passwordData,
-                        confirmPassword: e.target.value,
-                      })
-                    }
-                    placeholder="Confirm new password"
-                    required
-                    className="mt-1"
-                  />
-                </div>
-
-                <Button
-                  type="submit"
-                  disabled={changePassword.isPending}
-                  className="w-full"
-                >
-                  {changePassword.isPending ? (
-                    <>
-                      <Spinner size="sm" className="mr-2" />
-                      Changing...
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="w-4 h-4 mr-2" />
-                      Change Password
-                    </>
-                  )}
-                </Button>
-              </form>
-            </Card>
-          </div>
-        </TabsContent>
-
-        {/* Tab: Addresses */}
-        <TabsContent value="addresses">
-          <AddressManager />
-        </TabsContent>
-
-        {/* Tab: Disputes */}
-        <TabsContent value="disputes">
-          <DisputeManager />
-        </TabsContent>
-      </Tabs>
+              {profileSuccess && <p role="status" className="text-sm text-green-800">Profile updated.</p>}
+              {updateProfile.isError && <p role="alert" className="text-sm text-red-700">Couldn’t save your details. Please try again.</p>}
+              <button type="submit" className={submit} disabled={updateProfile.isPending}>
+                <Save size={17} /> {updateProfile.isPending ? 'Saving…' : 'Save changes'}
+              </button>
+            </form>
+          </section>
+          <details className={panel + ' group'}>
+            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-bold">
+              <LockKeyhole size={18} className="text-orange-700" />Change password<ChevronDown size={16} className="ml-auto group-open:rotate-180" />
+            </summary>
+            <form onSubmit={handlePasswordSubmit} className="mt-3 space-y-4">
+              {passwords.map(([key, label]) => (
+                <label key={key} className="block text-sm font-semibold">{label}
+                  <input id={key} className={field} type="password" required minLength={key === 'currentPassword' ? undefined : 6}
+                    autoComplete={key === 'currentPassword' ? 'current-password' : 'new-password'}
+                    value={passwordData[key]} onChange={e => setPasswordData({...passwordData,[key]:e.target.value})} />
+                </label>
+              ))}
+              {passwordError && <p role="alert" className="text-sm text-red-700">{passwordError}</p>}
+              {passwordSuccess && <p role="status" className="text-sm text-green-800">Password updated.</p>}
+              <button type="submit" disabled={changePassword.isPending} className={submit}>{changePassword.isPending ? 'Updating…' : 'Update password'}</button>
+            </form>
+          </details>
+        </>
+      ) : view === 'Addresses' ? <AddressManager /> : <DisputeManager />}
     </div>
   );
 }
-
