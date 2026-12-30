@@ -160,19 +160,19 @@ export function AddressManager() {
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <h2 className="text-xl font-semibold">My Addresses</h2>
+                    <h2 className="text-lg font-bold">My Addresses</h2>
                     <p className="text-sm text-gray-500">Manage your delivery addresses</p>
                 </div>
-                <Button onClick={() => handleOpenDialog()} variant="outline" size="sm">
+                <Button onClick={() => handleOpenDialog()} variant="outline" size="sm" className="min-h-11 rounded-xl border-orange-200 bg-orange-50 text-orange-900">
                     <Plus className="w-4 h-4 mr-2" />
                     Add New
                 </Button>
             </div>
 
             {addresses.length === 0 ? (
-                <Card className="p-12 text-center border-dashed">
+                <Card className="p-5 text-center rounded-2xl sm:p-8">
                     <MapPin className="w-12 h-12 mx-auto text-gray-400 mb-3" />
                     <h3 className="text-lg font-medium mb-1">No addresses saved</h3>
                     <p className="text-gray-500 mb-4 text-sm">
@@ -183,9 +183,9 @@ export function AddressManager() {
                     </Button>
                 </Card>
             ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     {addresses.map((address: any, index: number) => (
-                        <Card key={index} className="p-4 relative hover:shadow-md transition-shadow">
+                        <Card key={index} className="p-4 relative rounded-2xl gap-3 shadow-xs wrap-anywhere">
                             {address.isDefault && (
                                 <Badge className="absolute top-3 right-3" variant="secondary">Default</Badge>
                             )}
@@ -200,14 +200,14 @@ export function AddressManager() {
                                     {address.state && `${address.state}, `}{address.pincode}
                                 </p>
                             </div>
-                            <div className="flex gap-2 pl-6">
+                            <div className="flex flex-wrap gap-1">
                                 {!address.isDefault && (
                                     <Button
                                         variant="ghost"
                                         size="sm"
                                         onClick={() => handleSetDefault(address)}
                                         disabled={updateProfile.isPending}
-                                        className="h-8 text-xs"
+                                        className="min-h-11 text-sm"
                                     >
                                         Set Default
                                     </Button>
@@ -217,7 +217,7 @@ export function AddressManager() {
                                     size="sm"
                                     onClick={() => handleOpenDialog(address)}
                                     disabled={updateProfile.isPending}
-                                    className="h-8 text-xs"
+                                    className="min-h-11 text-sm"
                                 >
                                     Edit
                                 </Button>
@@ -226,7 +226,7 @@ export function AddressManager() {
                                     size="sm"
                                     onClick={() => handleDelete(address)}
                                     disabled={updateProfile.isPending || address.isDefault}
-                                    className="h-8 text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
+                                    className="min-h-11 text-sm text-red-600 hover:text-red-700 hover:bg-red-50"
                                 >
                                     Delete
                                 </Button>
@@ -238,7 +238,7 @@ export function AddressManager() {
 
             {/* Dialog code is identical via copy */}
             <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-                <DialogContent className="max-w-2xl ">
+                <DialogContent className="sm:max-w-2xl max-h-[88dvh] overflow-y-auto rounded-2xl">
                     <DialogHeader>
                         <DialogTitle>
                             {editingAddress ? 'Edit Address' : 'Add New Address'}
@@ -250,8 +250,8 @@ export function AddressManager() {
                         </DialogDescription>
                     </DialogHeader>
                     <form onSubmit={handleSubmit}>
-                        <div className="grid grid-cols-2 gap-4 py-4">
-                            <div className="col-span-2">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 py-4">
+                            <div className="min-w-0 sm:col-span-2">
                                 <Label htmlFor="label">Address Label</Label>
                                 <select
                                     id="label"
@@ -266,7 +266,7 @@ export function AddressManager() {
                                     <option value="Other">Other</option>
                                 </select>
                             </div>
-                            <div className="col-span-2">
+                            <div className="min-w-0 sm:col-span-2">
                                 <Label>Location on Map</Label>
                                 <LocationPicker
                                     onLocationSelect={(location) => {
@@ -283,7 +283,7 @@ export function AddressManager() {
                                     height="300px"
                                 />
                             </div>
-                            <div className="col-span-2">
+                            <div className="min-w-0 sm:col-span-2">
                                 <Label htmlFor="street">Street Address *</Label>
                                 <Input
                                     id="street"
@@ -349,7 +349,7 @@ export function AddressManager() {
                                     className="mt-1"
                                 />
                             </div>
-                            <div className="col-span-2">
+                            <div className="min-w-0 sm:col-span-2">
                                 <label className="flex items-center gap-2">
                                     <input
                                         type="checkbox"

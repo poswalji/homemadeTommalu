@@ -97,19 +97,19 @@ export function DisputeManager() {
 
     return (
         <div className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <h2 className="text-xl font-semibold">My Disputes</h2>
+                    <h2 className="text-lg font-bold">My Disputes</h2>
                     <p className="text-sm text-gray-500">Report issues with your orders</p>
                 </div>
                 <Dialog open={disputeDialogOpen} onOpenChange={setDisputeDialogOpen}>
                     <DialogTrigger asChild>
-                        <Button variant="outline" size="sm">
+                        <Button variant="outline" size="sm" className="min-h-11 rounded-xl border-orange-200 bg-orange-50 text-orange-900">
                             <Plus className="w-4 h-4 mr-2" />
                             New Dispute
                         </Button>
                     </DialogTrigger>
-                    <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
+                    <DialogContent className="sm:max-w-2xl max-h-[88dvh] overflow-y-auto rounded-2xl">
                         <DialogHeader>
                             <DialogTitle>Create a Dispute</DialogTitle>
                         </DialogHeader>
@@ -177,7 +177,7 @@ export function DisputeManager() {
                                     <option value="urgent">Urgent</option>
                                 </select>
                             </div>
-                            <div className="flex gap-2 justify-end">
+                            <div className="flex flex-wrap gap-2 justify-end">
                                 <Button variant="outline" onClick={() => setDisputeDialogOpen(false)}>
                                     Cancel
                                 </Button>
@@ -212,12 +212,12 @@ export function DisputeManager() {
                         {disputes.map((dispute: any) => (
                             <div
                                 key={dispute.id}
-                                className="p-4 border border-gray-200 rounded-lg hover:shadow-md transition-shadow bg-white"
+                                className="p-4 border border-stone-200 rounded-2xl shadow-xs bg-white wrap-anywhere"
                             >
                                 <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
                                     <div className="flex-1">
                                         <div className="flex items-start gap-3 mb-2">
-                                            <div className="p-2 rounded-lg bg-blue-50 text-blue-600">
+                                            <div className="p-2 rounded-lg bg-orange-50 text-orange-700">
                                                 {getTypeIcon(dispute.type)}
                                             </div>
                                             <div className="flex-1">
