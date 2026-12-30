@@ -74,7 +74,7 @@ export function Header() {
                   <Image
                      src='/logo.png'
                      alt='Tommalu'
-                     className='object-contain pt-3'
+                     className={isCustomerPage ? 'w-24 object-contain pt-3 sm:w-[120px]' : 'object-contain pt-3'}
                      width={120}
                      height={32}
                      priority
@@ -119,7 +119,7 @@ export function Header() {
                   ) : null}
                </nav>
 
-               <div className='flex items-center space-x-3'>
+               <div className={isCustomerPage ? 'flex items-center gap-1 sm:gap-3' : 'flex items-center space-x-3'}>
                   {/* Notification Bell (Swiggy / Zomato style) */}
                    <NotificationBell />
 
@@ -164,6 +164,8 @@ export function Header() {
                      variant='ghost'
                      size='icon'
                      className='md:hidden'
+                     aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
+                     aria-expanded={mobileMenuOpen}
                      onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
                      {mobileMenuOpen ? (
                         <X className='h-6 w-6' />
@@ -283,16 +285,17 @@ export function Header() {
                   <nav className='flex-1 p-4 space-y-2 overflow-y-auto'>
                      {customerNavItems.map((item) => {
                         const Icon = item.icon;
-                        const isActive = pathname === item.href;
+                        const isActive = pathname === item.href || (item.href !== '/customer' && pathname?.startsWith(item.href + '/'));
 
                         return (
                            <Link
                               key={item.href}
                               href={item.href}
+                              aria-current={isActive ? 'page' : undefined}
                               className={cn(
                                  'flex items-center gap-3 px-4 py-3 rounded-lg transition-colors',
                                  isActive
-                                    ? 'bg-[lab(66%_50.34_52.19)] text-white'
+                                    ? 'bg-orange-50 text-orange-800'
                                     : 'text-gray-700 hover:bg-gray-100'
                               )}>
                               <Icon className='w-5 h-5 shrink-0' />
@@ -330,19 +333,20 @@ export function Header() {
 
          {/* Customer Mobile Bottom Navigation */}
          {isCustomerPage && (
-            <nav className='fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-lg z-40 md:hidden'>
-               <div className='flex items-center justify-around h-14 sm:h-16 px-1 sm:px-2 pb-2 sm:pb-2'>
+            <nav className='fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-5px_18px_#301b1008] md:hidden'>
+               <div className='flex h-16 items-center justify-around px-1'>
                   {customerNavItems.map((item) => {
                      const Icon = item.icon;
-                     const isActive = pathname === item.href;
+                     const isActive = pathname === item.href || (item.href !== '/customer' && pathname?.startsWith(item.href + '/'));
                      return (
                         <Link
                            key={item.href}
                            href={item.href}
+                              aria-current={isActive ? 'page' : undefined}
                            className={cn(
                               'flex flex-col items-center justify-center gap-0.5 sm:gap-1 flex-1 h-full transition-colors min-w-0 px-1',
                               isActive
-                                 ? 'text-[lab(66%_50.34_52.19)]'
+                                 ? 'text-orange-800'
                                  : 'text-gray-600'
                            )}>
                            <Icon
@@ -353,10 +357,10 @@ export function Header() {
                            />
                            <span
                               className={cn(
-                                 'text-[9px] sm:text-[10px] font-medium truncate w-full text-center leading-tight',
+                                 'text-[11px] font-medium w-full text-center leading-tight',
                                  isActive && 'font-semibold'
                               )}>
-                              {item.name}
+                              {item.name === 'Subscriptions' ? 'Plans' : item.name}
                            </span>
                         </Link>
                      );
