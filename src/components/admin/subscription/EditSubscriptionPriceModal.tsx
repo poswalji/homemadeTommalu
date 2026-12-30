@@ -40,24 +40,24 @@ export function EditSubscriptionPriceModal({
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="sm:max-w-[425px]">
+            <DialogContent className="max-h-[94dvh] overflow-y-auto overscroll-contain [overflow-wrap:anywhere] [&_input]:min-h-11 [&_input]:min-w-0 [&_input]:text-base [&_select]:min-h-11 [&_select]:text-base [&_textarea]:text-base [&_button]:min-h-11 [&>button]:w-11 [&>button]:grid [&>button]:place-items-center [&>button]:top-1 [&>button]:right-1 w-[calc(100%-1rem)] rounded-2xl p-4 sm:max-w-[425px]">
                 <DialogHeader>
-                    <DialogTitle>Update Subscription Price</DialogTitle>
+                    <DialogTitle className="pr-8 text-left">Update Subscription Price</DialogTitle>
                     <DialogDescription>
                         Update the subscription price. This change will be logged.
                     </DialogDescription>
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
-                    <div className="grid grid-cols-4 items-center gap-4">
-                        <Label htmlFor="price" className="text-right">
+                    <div className="grid items-center gap-2">
+                        <Label htmlFor="price" className="text-left">
                             Price (₹)
                         </Label>
                         <Input
-                            id="price"
+                            id="price" min="0"
                             type="number"
                             value={price}
                             onChange={(e) => setPrice(e.target.value)}
-                            className="col-span-3"
+                            className="w-full"
                         />
                     </div>
                 </div>
@@ -65,7 +65,7 @@ export function EditSubscriptionPriceModal({
                     <Button variant="secondary" onClick={onClose} disabled={loading}>
                         Cancel
                     </Button>
-                    <Button onClick={handleSave} disabled={loading}>
+                    <Button onClick={handleSave} disabled={loading || String(price).trim()==='' || !Number.isFinite(Number(price)) || Number(price)<0}>
                         {loading ? "Saving..." : "Update Price"}
                     </Button>
                 </DialogFooter>

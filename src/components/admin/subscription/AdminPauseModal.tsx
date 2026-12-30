@@ -42,9 +42,9 @@ export function AdminPauseModal({
 
     return (
         <Dialog open={isOpen} onOpenChange={onClose}>
-            <DialogContent className="sm:max-w-[425px]">
+            <DialogContent className="max-h-[94dvh] overflow-y-auto overscroll-contain [overflow-wrap:anywhere] [&_input]:min-h-11 [&_input]:min-w-0 [&_input]:text-base [&_select]:min-h-11 [&_select]:text-base [&_textarea]:text-base [&_button]:min-h-11 [&>button]:w-11 [&>button]:grid [&>button]:place-items-center [&>button]:top-1 [&>button]:right-1 w-[calc(100%-1rem)] rounded-2xl p-4 sm:max-w-[425px]">
                 <DialogHeader>
-                    <DialogTitle>Add Manual Pause Day</DialogTitle>
+                    <DialogTitle className="pr-8 text-left">Add Manual Pause Day</DialogTitle>
                     <DialogDescription>
                         Manually pause the subscription for a specific date. This will automatically extend the subscription end date by 1 day.
                     </DialogDescription>

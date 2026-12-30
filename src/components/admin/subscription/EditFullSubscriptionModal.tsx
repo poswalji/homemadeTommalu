@@ -1,5 +1,6 @@
 'use client';
 
+import { dateInput } from "@/components/admin/homemade/subscription-ui";
 import React, { useState, useEffect } from 'react';
 import {
   Dialog,
@@ -60,7 +61,7 @@ export function EditFullSubscriptionModal({
   const [duration, setDuration] = useState<number>(30);
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
-  const [price, setPrice] = useState<number | string>(2400);
+  const [price, setPrice] = useState<number | string>('');
   const [quantity, setQuantity] = useState<number>(1);
   const [rotiPreference, setRotiPreference] = useState('4 Roti (Standard)');
   const [deliverySequence, setDeliverySequence] = useState<number | string>(0);
@@ -81,12 +82,12 @@ export function EditFullSubscriptionModal({
       setPlanName(subscription.planName || '');
       setDuration(subscription.duration || 30);
 
-      const sDate = subscription.startDate ? new Date(subscription.startDate).toISOString().split('T')[0] : '';
-      const eDate = subscription.endDate ? new Date(subscription.endDate).toISOString().split('T')[0] : '';
+      const sDate = dateInput(subscription.startDate);
+      const eDate = dateInput(subscription.endDate);
       setStartDate(sDate);
       setEndDate(eDate);
 
-      setPrice(subscription.price || (subscription.planType === 'both' ? 4500 : 2400));
+      setPrice(subscription.price ?? '');
       setQuantity(subscription.quantity || 1);
       setRotiPreference(subscription.rotiPreference || '4 Roti (Standard)');
       setDeliverySequence(subscription.deliverySequence || 0);
@@ -100,7 +101,7 @@ export function EditFullSubscriptionModal({
     setDuration(newDur);
     if (startDate) {
       const s = new Date(startDate);
-      s.setDate(s.getDate() + newDur - 1);
+      s.setUTCDate(s.getUTCDate() + newDur - 1);
       setEndDate(s.toISOString().split('T')[0]);
     }
   };
@@ -109,7 +110,7 @@ export function EditFullSubscriptionModal({
     setStartDate(newStart);
     if (newStart && duration) {
       const s = new Date(newStart);
-      s.setDate(s.getDate() + duration - 1);
+      s.setUTCDate(s.getUTCDate() + duration - 1);
       setEndDate(s.toISOString().split('T')[0]);
     }
   };
@@ -117,6 +118,14 @@ export function EditFullSubscriptionModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    if (price === '' || !Number.isFinite(Number(price)) || Number(price) < 0) {
+      toast.error('Enter the agreed price');
+      return;
+    }
+    if (!startDate || !endDate || endDate < startDate) {
+      toast.error('Check the start and end dates');
+      return;
+    }
     if (!customerName.trim()) {
       toast.error('Customer name is required');
       return;
@@ -150,7 +159,7 @@ export function EditFullSubscriptionModal({
         duration: Number(duration) || 30,
         startDate,
         endDate,
-        price: Number(price) || 2400,
+        price: Number(price),
         quantity: Number(quantity) || 1,
         rotiPreference,
         deliverySequence: Number(deliverySequence) || 0,
@@ -178,10 +187,10 @@ export function EditFullSubscriptionModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="max-w-2xl max-h-[92vh] overflow-y-auto p-0 border-stone-200">
-        <form onSubmit={handleSubmit}>
+      <DialogContent className="max-w-2xl max-h-[94dvh] overflow-y-auto overscroll-contain [overflow-wrap:anywhere] [&_input]:min-h-11 [&_input]:min-w-0 [&_input]:text-base [&_select]:min-h-11 [&_select]:text-base [&_textarea]:text-base [&_button]:min-h-11 [&>button]:w-11 [&>button]:grid [&>button]:place-items-center [&>button]:top-1 [&>button]:right-1 p-0 border-stone-200 [&>button]:text-white">
+        <form className="min-w-0" onSubmit={handleSubmit}>
           {/* Header */}
-          <div className="bg-gradient-to-r from-stone-900 to-stone-800 text-white p-5 sticky top-0 z-10 shadow-sm flex items-center justify-between">
+          <div className="bg-gradient-to-r from-stone-900 to-stone-800 text-white p-4 pr-12 shadow-sm flex items-center justify-between">
             <div className="flex items-center gap-3">
               <div className="p-2.5 bg-orange-500/20 text-orange-400 border border-orange-500/30 rounded-xl">
                 <Edit className="h-5 w-5" />
@@ -197,7 +206,7 @@ export function EditFullSubscriptionModal({
             </div>
           </div>
 
-          <div className="p-6 space-y-6">
+          <div className="min-w-0 p-4 sm:p-6 space-y-5">
             {/* 1. Customer Information */}
             <div className="space-y-3.5">
               <span className="text-xs font-bold text-stone-500 uppercase tracking-wider flex items-center gap-1.5">
@@ -248,7 +257,7 @@ export function EditFullSubscriptionModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <Label className="text-xs font-bold text-stone-700">Landmark</Label>
                   <Input
@@ -282,7 +291,7 @@ export function EditFullSubscriptionModal({
                     <Navigation className="h-3.5 w-3.5 text-amber-600" />
                     Delivery Route Stop Priority (रूट स्टॉप क्रम)
                   </Label>
-                  <span className="text-[10px] text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full font-bold">
+                  <span className="text-xs text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full font-bold">
                     {Number(deliverySequence) > 0 ? `Stop #${deliverySequence}` : 'Auto On-The-Way'}
                   </span>
                 </div>
@@ -296,7 +305,7 @@ export function EditFullSubscriptionModal({
                     placeholder="0 (Auto Highway → Gate → Hostels)"
                     className="text-xs font-mono bg-white"
                   />
-                  <p className="text-[10px] text-stone-500 leading-tight">
+                  <p className="text-xs text-stone-500 leading-tight">
                     0 = ऑटोमैटिक हाईवे/गेट वेपॉइंट क्रम। 1, 2, 3 = राइडर के लिए मैन्युअल ड्रॉप प्राथमिकता।
                   </p>
                 </div>
@@ -313,7 +322,7 @@ export function EditFullSubscriptionModal({
               {/* Slot Selector */}
               <div>
                 <Label className="text-xs font-bold text-stone-700 mb-1.5 block">Meal Slot</Label>
-                <div className="grid grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <button
                     type="button"
                     onClick={() => setPlanType('lunch')}
@@ -353,7 +362,7 @@ export function EditFullSubscriptionModal({
               {/* Duration Presets */}
               <div>
                 <Label className="text-xs font-bold text-stone-700 mb-1.5 block">Duration (Days)</Label>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   {[7, 15, 30].map((d) => (
                     <button
                       key={d}
@@ -380,7 +389,7 @@ export function EditFullSubscriptionModal({
               </div>
 
               {/* Start Date and End Date Pickers */}
-              <div className="grid grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
                 <div>
                   <Label className="text-xs font-bold text-stone-700">Start Date</Label>
                   <Input
@@ -443,7 +452,7 @@ export function EditFullSubscriptionModal({
                   <Label className="text-xs font-bold text-stone-700">Total Agreed Price (₹)</Label>
                   <Input
                     type="number"
-                    value={price}
+                    aria-label="Total agreed price" required min={0} value={price}
                     onChange={(e) => setPrice(e.target.value)}
                     className="text-xs mt-1 font-mono font-bold text-emerald-700"
                   />
@@ -481,7 +490,7 @@ export function EditFullSubscriptionModal({
           </div>
 
           {/* Footer Actions */}
-          <DialogFooter className="p-4 bg-stone-50 border-t border-stone-200 sticky bottom-0 z-10 flex flex-row items-center justify-between sm:justify-between gap-3">
+          <DialogFooter className="p-4 bg-stone-50 border-t border-stone-200 sticky bottom-0 z-10 flex flex-row flex-wrap items-center justify-between sm:justify-between gap-2">
             <Button
               type="button"
               variant="outline"
@@ -505,7 +514,7 @@ export function EditFullSubscriptionModal({
               ) : (
                 <>
                   <CheckCircle2 className="h-4 w-4" />
-                  Save Changes (बदलाव सेव करें)
+                  Save changes
                 </>
               )}
             </Button>
