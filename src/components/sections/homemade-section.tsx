@@ -1,35 +1,42 @@
 "use client";
 
 import { useState } from "react";
-import { motion } from "framer-motion";
+
 import Image from "next/image";
-import Link from "next/link";
-import {
-    Calendar, ShieldCheck, Leaf, Flame, Minus, Plus,
-    CheckCircle2, Share2, Sun, Moon, Utensils, Sparkles,
-    ShoppingCart, ArrowRight, Check, MessageSquare
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { useHomemade, ThaliOption } from "@/context/homemade-context";
+
+import { Check, ChevronDown, MessageSquare, Minus, Moon, Plus, Share2, ShoppingCart, Sun } from "lucide-react";
+import { useHomemade } from "@/context/homemade-context";
 import { useApp } from "@/context/app-context";
 import { useAuthMe } from "@/hooks/api";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
 import { generateMenuShareText } from "@/utils/menuShare";
 import { toast } from "sonner";
-import { ThaliCustomizerModal, CustomizerThali } from "@/components/modals/thali-customizer-modal";
+
+function Stepper({ label, count, min, change }: {
+    label: string; count: number; min: number; change: (delta: number) => void;
+}) {
+    return (
+        <div className="flex items-center rounded-xl border border-orange-200 bg-orange-50/60 text-orange-800">
+            <button type="button" aria-label={'Decrease ' + label} disabled={count <= min}
+                className="grid size-11 cursor-pointer place-items-center disabled:opacity-30" onClick={() => change(-1)}>
+                <Minus size={17} />
+            </button>
+            <span className="min-w-6 text-center text-base font-bold tabular-nums text-stone-900">{count}</span>
+            <button type="button" aria-label={'Increase ' + label} className="grid size-11 cursor-pointer place-items-center"
+                onClick={() => change(1)}><Plus size={17} /></button>
+        </div>
+    );
+}
 
 export function HomemadeSection() {
     const router = useRouter();
-    const { state, selectedSlot, setSelectedSlot } = useHomemade();
+    const { state, selectedSlot, setSelectedSlot, loading, refreshMenu } = useHomemade();
     const { addToCart } = useApp();
     const { data: authData } = useAuthMe();
 
     const lunchDeliveryFee = state.lunchDeliveryCharge ?? 0;
     const dinnerDeliveryFee = state.dinnerDeliveryCharge ?? 0;
-    const isLunchLate = lunchDeliveryFee > 0;
-    const isDinnerLate = dinnerDeliveryFee > 0;
 
     // Active Thali selection
     const [selectedThaliId, setSelectedThaliId] = useState<"regular" | "desiSpecial" | "paneerSpecial">("regular");
@@ -43,16 +50,6 @@ export function HomemadeSection() {
 
     // Customer cooking / special instructions for kitchen (e.g. Extra chawal, less spicy)
     const [mealInstructions, setMealInstructions] = useState<string>("");
-
-    // Swiggy/Zomato style instant customizer modal state
-    const [customizerOpen, setCustomizerOpen] = useState(false);
-    const [customizingThali, setCustomizingThali] = useState<CustomizerThali | null>(null);
-
-    const openCustomizer = (thali: CustomizerThali) => {
-        setSelectedThaliId(thali.id);
-        setCustomizingThali(thali);
-        setCustomizerOpen(true);
-    };
 
     const updateThaliQty = (thaliId: string, delta: number) => {
         setThaliConfig(prev => {
@@ -76,11 +73,11 @@ export function HomemadeSection() {
         localStorage.setItem('referralCode', refCode);
     }
 
-    const selectedSlotDeliveryFee = selectedSlot === 'Lunch' ? lunchDeliveryFee : dinnerDeliveryFee;
-    const isSlotOpen = selectedSlot === 'Lunch' ? state.lunchSlotAvailable : state.dinnerSlotAvailable;
-    const isSlotLate = selectedSlot === 'Lunch' ? isLunchLate : isDinnerLate;
+    const lunchSelected = selectedSlot === 'Lunch';
+    const selectedSlotDeliveryFee = lunchSelected ? lunchDeliveryFee : dinnerDeliveryFee;
+    const isSlotOpen = lunchSelected ? state.lunchSlotAvailable : state.dinnerSlotAvailable;
 
-    const activeSabji = selectedSlot === 'Lunch'
+    const activeSabji = lunchSelected
         ? (state.lunchSabji || "Seasonal Sabji")
         : (state.dinnerSabji || "Seasonal Sabji");
     const activePaneerSabji = state.paneerSabji || "Paneer Butter Masala";
@@ -122,11 +119,6 @@ export function HomemadeSection() {
             name: "Regular Thali",
             price: regularThaliPrice,
             isAvailable: state.thalis?.regular?.isAvailable !== false,
-            badge: "Everyday Value",
-            badgeColor: "bg-stone-100 text-stone-700 border-stone-200",
-            themeBorder: "border-stone-200 hover:border-orange-300",
-            activeBorder: "border-orange-500 ring-2 ring-orange-500/20 bg-orange-50/20",
-            tagline: "Homely, balanced daily meal",
             image: (selectedSlot === "Dinner" && state.thalis?.regular?.dinnerImage) || state.thalis?.regular?.image || "/thali-regular.jpg",
             ingredients: regularIngredients
         },
@@ -135,11 +127,6 @@ export function HomemadeSection() {
             name: "Desi Special Thali",
             price: desiThaliPrice,
             isAvailable: Boolean(state.thalis?.desiSpecial?.isAvailable),
-            badge: "Desi Ghee & Raita",
-            badgeColor: "bg-amber-100 text-amber-800 border-amber-200",
-            themeBorder: "border-amber-200 hover:border-amber-400",
-            activeBorder: "border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30",
-            tagline: "Rich aroma with Desi Ghee Roti & Chutney",
             image: (selectedSlot === "Dinner" && state.thalis?.desiSpecial?.dinnerImage) || state.thalis?.desiSpecial?.image || "/thali-desi.jpg",
             ingredients: desiIngredients
         },
@@ -148,24 +135,20 @@ export function HomemadeSection() {
             name: "Paneer Special Thali",
             price: paneerThaliPrice,
             isAvailable: Boolean(state.thalis?.paneerSpecial?.isAvailable),
-            badge: "Royal Paneer Feast",
-            badgeColor: "bg-purple-100 text-purple-800 border-purple-200",
-            themeBorder: "border-purple-200 hover:border-purple-400",
-            activeBorder: "border-purple-500 ring-2 ring-purple-500/20 bg-purple-50/30",
-            tagline: "Premium paneer feast with Gulab Jamun",
             image: (selectedSlot === "Dinner" && state.thalis?.paneerSpecial?.dinnerImage) || state.thalis?.paneerSpecial?.image || "/thali-paneer.jpg",
             ingredients: paneerIngredients
         }
     ];
 
-    const currentThali = thaliOptions.find(t => t.id === selectedThaliId) || thaliOptions[0];
+    const available = thaliOptions.filter(t => t.isAvailable);
+    const currentThali = available.find(t => t.id === selectedThaliId) ?? available[0] ?? thaliOptions[0];
     const currentCfg = thaliConfig[currentThali.id] || { quantity: 1, extraRoti: 0 };
-    const currentEffectiveExtraRoti = (state.isSunday && selectedSlot === 'Dinner') ? 0 : currentCfg.extraRoti;
-    const currentItemsTotal = (currentThali.price * currentCfg.quantity) + ((state.extraRotiPrice || 10) * currentEffectiveExtraRoti);
+
+    const currentItemsTotal = (currentThali.price * currentCfg.quantity) + ((state.extraRotiPrice || 10) * currentCfg.extraRoti);
     const currentTotalWithDelivery = currentItemsTotal + selectedSlotDeliveryFee;
 
-    // Handle Direct Order Checkout from Customizer Modal
-    const handleCustomizedOrderNow = (thali: CustomizerThali, qty: number, extraRoti: number, instructions?: string) => {
+    // Direct checkout
+    const handleCustomizedOrderNow = (thali: typeof currentThali, qty: number, extraRoti: number, instructions?: string) => {
         if (!authData?.user) {
             router.push(`/login?redirect=/homemade`);
             return;
@@ -215,8 +198,8 @@ export function HomemadeSection() {
         router.push("/checkout");
     };
 
-    // Handle Add to Cart from Direct Card / Bottom bar
-    const handleCustomizedAddToCart = (thali: CustomizerThali, qty: number, extraRoti: number, instructions?: string) => {
+    // Cart keeps extra rotis on the first plate only.
+    const handleCustomizedAddToCart = (thali: typeof currentThali, qty: number, extraRoti: number) => {
         const extraRotiPriceUnit = state.extraRotiPrice || 10;
         // Keep local state in sync
         setThaliConfig(prev => ({
@@ -225,8 +208,7 @@ export function HomemadeSection() {
         }));
 
         for (let i = 0; i < qty; i++) {
-            // Customizer extras are per order. Only the first plate carries them.
-            const extras = i === 0 ? extraRoti : 0;
+                const extras = i === 0 ? extraRoti : 0;
             const rotiLabel = extras ? ` (+${extras} Extra Roti)` : "";
             addToCart({
                 id: `thali-${thali.id}-${selectedSlot.toLowerCase()}${extras > 0 ? `-r${extras}` : ""}`,
@@ -241,14 +223,13 @@ export function HomemadeSection() {
 
     // Sunday specific state
     const [sundayQty, setSundayQty] = useState(1);
-    const isSundayLunch = selectedSlot === 'Lunch';
-    const activeSundayName = isSundayLunch
+    const activeSundayName = lunchSelected
         ? (state.sundayLunch?.name || "Sunday Special Paratha Menu")
         : (state.sundayDinner?.name || state.sundayItem || "Sunday Special Feast");
-    const activeSundayPrice = isSundayLunch
+    const activeSundayPrice = lunchSelected
         ? (state.sundayLunch?.price || 99)
         : (state.sundayDinner?.price || state.price || 149);
-    const activeSundayImage = isSundayLunch
+    const activeSundayImage = lunchSelected
         ? (state.sundayLunch?.image || "/thali-enhanced.jpg")
         : (state.sundayDinner?.image || "/thali-enhanced.jpg");
     const activeSundayParathas = (state.sundayLunch?.parathas || "Aloo Paratha, Paneer Paratha, Pyaj Paratha, Gobhi Paratha")
@@ -270,7 +251,6 @@ export function HomemadeSection() {
     const activeSundayDinnerIncludes = (state.sundayDinner?.includes && state.sundayDinner.includes.length > 0)
         ? state.sundayDinner.includes.map(formatFeastItem).filter(Boolean)
         : ["4 Desi Ghee Baati", "Panchmel Dal Tadka", "Desi Ghee Churma Ladoo", "Gatta Masala Curry", "Jeera Rice", "Lahsun Chutney"];
-    const isSundaySlotOpen = isSundayLunch ? state.lunchSlotAvailable : state.dinnerSlotAvailable;
     const sundayItemsTotal = activeSundayPrice * sundayQty;
     const sundayTotalWithDelivery = sundayItemsTotal + selectedSlotDeliveryFee;
 
@@ -279,7 +259,7 @@ export function HomemadeSection() {
             router.push(`/login?redirect=/homemade`);
             return;
         }
-        if (!isSundaySlotOpen) {
+        if (!isSlotOpen) {
             toast.error(`${selectedSlot} slot is currently closed`);
             return;
         }
@@ -287,7 +267,7 @@ export function HomemadeSection() {
         const orderDetails = {
             date: new Date().toLocaleDateString("en-US", { month: 'short', day: 'numeric', year: 'numeric',timeZone:'Asia/Kolkata' }),
             slot: selectedSlot,
-            thaliType: isSundayLunch ? 'sundayLunch' : 'sundayDinner',
+            thaliType: lunchSelected ? 'sundayLunch' : 'sundayDinner',
             thaliName: activeSundayName,
             unitPrice: activeSundayPrice,
             quantity: sundayQty,
@@ -296,7 +276,7 @@ export function HomemadeSection() {
             itemsTotal: sundayItemsTotal,
             deliveryCharge: selectedSlotDeliveryFee,
             totalPrice: sundayTotalWithDelivery,
-            items: isSundayLunch
+            items: lunchSelected
                 ? [
                     `Parathas: ${activeSundayParathas.join(', ')}`,
                     `Served With: ${activeSundayAccompaniments.join(', ')}`
@@ -322,1042 +302,198 @@ export function HomemadeSection() {
         toast.success(`Added ${sundayQty > 1 ? `${sundayQty}x ` : ""}${activeSundayName} to cart!`);
     };
 
-    // Direct Action Trigger: Directly checkout or add to cart without opening modal
-    const handleOrderNow = (thali = currentThali) => {
-        if (state.isSunday) {
-            handleSundayOrderNow();
-            return;
+    const formattedDate = state.menuDate ? format(new Date(state.menuDate.slice(0,10)+'T12:00:00'), 'EEEE, d MMM') : "Today";
+    const shareMenu = async () => {
+        const shareText = generateMenuShareText({
+            date: state.menuDate || new Date(),
+            lunchSabji: state.isSunday ? (state.sundayLunch?.parathas || "Paratha Special") : (state.lunchSabji || "Seasonal Sabji"),
+            lunchItems: state.lunchItems,
+            dinnerSabji: state.isSunday ? (state.sundayDinner?.name || "Special Feast") : (state.dinnerSabji || "Seasonal Sabji"),
+            dinnerItems: state.dinnerItems,
+            lunchPrice: state.isSunday ? (state.sundayLunch?.price || 99) : regularThaliPrice,
+            dinnerPrice: state.isSunday ? (state.sundayDinner?.price || 149) : regularThaliPrice,
+            isSunday: state.isSunday,
+            sundayItem: state.sundayItem,
+            sundayLunchName: state.sundayLunch?.name,
+            sundayDinnerName: state.sundayDinner?.name || state.sundayItem
+        });
+        try {
+            if (navigator.share) {
+                await navigator.share({ title: 'Tommalu Daily Menu', text: shareText });
+            } else {
+                await navigator.clipboard.writeText(shareText);
+                toast.success("Menu copied to clipboard!");
+            }
+        } catch (err) {
+            console.error("Share failed:", err);
         }
-        const cfg = thaliConfig[thali.id] || { quantity: 1, extraRoti: 0 };
-        handleCustomizedOrderNow(thali as CustomizerThali, cfg.quantity, cfg.extraRoti);
     };
 
-    const handleAddToCart = (thali: typeof currentThali) => {
-        if (state.isSunday) {
-            handleSundayAddToCart();
-            return;
-        }
-        const cfg = thaliConfig[thali.id] || { quantity: 1, extraRoti: 0 };
-        handleCustomizedAddToCart(thali as CustomizerThali, cfg.quantity, cfg.extraRoti);
-    };
-
-    const formattedDate = state.menuDate ? format(new Date(state.menuDate.slice(0,10)+'T12:00:00'), 'EEEE, MMM do') : "Today's Menu";
+    const sunday = state.isSunday;
+    const name = sunday ? activeSundayName : currentThali.name;
+    const image = sunday ? activeSundayImage : currentThali.image;
+    const price = sunday ? activeSundayPrice : currentThali.price;
+    const total = sunday ? sundayTotalWithDelivery : currentTotalWithDelivery;
+    const items = sunday
+        ? (lunchSelected ? [...activeSundayParathas, ...activeSundayAccompaniments] : activeSundayDinnerIncludes)
+        : currentThali.ingredients.map(item => item
+            .replace(/^1 (?:Seasonal|Paneer) Sabji \((.+)\)$/i, '$1')
+            .replace(/^(.+) \(\1\)$/i, '$1')
+            .replace(/^Sabji(?: [12])?$/i, 'Seasonal sabji'));
+    const contents = Array.from(new Set(items.map(item => item.trim()).filter(Boolean))).join(' · ');
+    const canServe = sunday || available.length > 0;
+    const suggestions = ['Extra Chawal', 'Kam Teekha', 'Bina Pyaj-Lahsun', 'Extra Salad', sunday ? 'Zyada Ghee' : 'Roti par Ghee'];
 
     return (
-        <div className="w-full max-w-5xl mx-auto px-2.5 sm:px-4 overflow-hidden box-border">
-            {/* Header: Compact, clean, top badge row */}
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 mb-6">
+        <div className="mx-auto max-w-5xl px-3 text-stone-900 sm:px-6">
+            <div className="mb-4 flex items-center justify-between gap-2">
                 <div>
-                    <div className="flex items-center gap-2 flex-wrap">
-                        <Badge variant="outline" className="border-orange-200 text-orange-700 bg-orange-50 px-2.5 py-0.5 text-xs font-semibold">
-                            Authentic Home Kitchen
-                        </Badge>
-                        <Badge variant="secondary" className="bg-green-100 text-green-700 text-xs font-semibold">Pure Veg</Badge>
-                        <Badge variant="secondary" className="bg-amber-100 text-amber-800 text-xs font-semibold">Desi Ghee</Badge>
-                        {state.isSunday && (
-                            <Badge className="bg-gradient-to-r from-orange-600 to-amber-600 text-white font-extrabold text-xs shadow-xs">
-                                🌟 Sunday Special
-                            </Badge>
-                        )}
-                    </div>
-                    <h2 className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight mt-1">
-                        Tommalu{" "}
-                        {state.isSunday ? (
-                            <span className="text-orange-600">Sunday Special Kitchen</span>
-                        ) : (
-                            <span className="text-orange-600">Homemade Thali Menu</span>
-                        )}
+                    <p className="text-sm font-semibold text-stone-600">{formattedDate}</p>
+                    <h2 className="text-2xl font-bold tracking-tight text-[#301b10] sm:text-4xl">
+                        {sunday ? 'Sunday special' : 'Today’s menu'}
                     </h2>
-                    <p className="text-xs sm:text-sm text-stone-500 font-medium">
-                        {state.isSunday
-                            ? "Sunday Special Menu: Fresh Stuffed Parathas for Lunch & Grand Royal Feast for Dinner!"
-                            : "Freshly cooked in authentic desi ghee. Add extra rotis directly on your favorite thali!"}
-                    </p>
                 </div>
-
-                {/* Right side: Date badge & Share Button */}
-                <div className="flex items-center gap-2 self-start sm:self-center">
-                    <span className="text-xs font-bold text-stone-600 bg-white px-3 py-1.5 rounded-full flex items-center gap-1.5 border border-stone-200 shadow-2xs">
-                        <Calendar className="w-3.5 h-3.5 text-orange-600" />
-                        {formattedDate}
-                    </span>
-                    <Button
-                        variant="ghost"
-                        size="sm"
-                        className="rounded-full text-stone-600 hover:text-orange-600 hover:bg-orange-50 h-8 px-2.5 text-xs gap-1 cursor-pointer"
-                        onClick={async () => {
-                            const shareText = generateMenuShareText({
-                                date: state.menuDate || new Date(),
-                                lunchSabji: state.isSunday ? (state.sundayLunch?.parathas || "Paratha Special") : (state.lunchSabji || "Seasonal Sabji"),
-                                lunchItems: state.lunchItems,
-                                dinnerSabji: state.isSunday ? (state.sundayDinner?.name || "Special Feast") : (state.dinnerSabji || "Seasonal Sabji"),
-                                dinnerItems: state.dinnerItems,
-                                lunchPrice: state.isSunday ? (state.sundayLunch?.price || 99) : regularThaliPrice,
-                                dinnerPrice: state.isSunday ? (state.sundayDinner?.price || 149) : regularThaliPrice,
-                                isSunday: state.isSunday,
-                                sundayItem: state.sundayItem,
-                                sundayLunchName: state.sundayLunch?.name,
-                                sundayDinnerName: state.sundayDinner?.name || state.sundayItem
-                            });
-                            try {
-                                if (navigator.share) {
-                                    await navigator.share({ title: 'Tommalu Daily Menu', text: shareText });
-                                } else {
-                                    await navigator.clipboard.writeText(shareText);
-                                    toast.success("Menu copied to clipboard!");
-                                }
-                            } catch (err) {
-                                console.error("Share failed:", err);
-                            }
-                        }}
-                    >
-                        <Share2 className="w-3.5 h-3.5" /> Share
-                    </Button>
-                </div>
+                {!loading && state.isAvailable && !state.isServiceOff && (
+                    <button type="button" onClick={shareMenu} aria-label="Share menu"
+                        className="flex min-h-11 cursor-pointer items-center gap-2 rounded-full border border-stone-200 bg-white px-3 text-sm font-semibold hover:bg-orange-50">
+                        <Share2 size={16} /> Share
+                    </button>
+                )}
             </div>
-
-            {/* Service Off Notice */}
-            {state.isServiceOff ? (
-                <div className="bg-orange-50 p-6 sm:p-8 rounded-3xl border border-orange-200 text-center shadow-sm">
-                    <div className="inline-flex bg-white p-3 rounded-full mb-3 shadow-xs border border-orange-100">
-                        <Utensils className="w-6 h-6 text-orange-600" />
-                    </div>
-                    <h3 className="text-xl font-black text-stone-800 mb-1">Hum abhi next batch prepare kar rahe hain</h3>
-                    <p className="text-stone-600 text-sm font-medium">
-                        Best quality maintain karne ke liye thoda break lete hain 🙏
-                    </p>
-                </div>
-            ) : (
-                <div className="bg-white rounded-2xl sm:rounded-3xl shadow-xl shadow-stone-200/60 border border-stone-200/80 overflow-hidden w-full max-w-full box-border">
-
-                    {/* 1. Meal Switcher Tabs: Large, intuitive, 1-tap switch */}
-                    <div className="p-1.5 sm:p-3 bg-stone-100/80 border-b border-stone-200 grid grid-cols-2 gap-1.5 sm:gap-2 w-full min-w-0 max-w-full box-border">
-                        {/* Lunch Tab */}
-                        <button
-                            type="button"
-                            onClick={() => setSelectedSlot("Lunch")}
-                            className={`p-2 sm:p-3.5 rounded-xl sm:rounded-2xl flex items-center text-left transition-all cursor-pointer relative min-w-0 max-w-full overflow-hidden box-border ${selectedSlot === "Lunch"
-                                ? "bg-white text-orange-950 shadow-md ring-2 ring-orange-500 font-bold"
-                                : "bg-white/60 hover:bg-white text-stone-600 font-medium"
-                                }`}
-                        >
-                            <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 w-full">
-                                <div className={`p-1.5 sm:p-2 rounded-lg sm:rounded-xl shrink-0 ${selectedSlot === "Lunch" ? "bg-orange-500 text-white shadow-sm" : "bg-stone-200 text-stone-500"}`}>
-                                    <Sun className="w-4 h-4 sm:w-5 sm:h-5" />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
-                                        <span className="text-xs sm:text-base font-black truncate leading-tight">
-                                            {state.isSunday ? "Sunday Lunch" : "Lunch"}
-                                        </span>
-                                        {state.lunchSlotAvailable ? (
-                                            <span className="text-[9px] sm:text-[10px] bg-green-100 text-green-700 font-extrabold px-1 sm:px-1.5 py-0.2 rounded shrink-0">Open</span>
-                                        ) : (
-                                            <span className="text-[9px] sm:text-[10px] bg-red-100 text-red-600 font-semibold px-1 sm:px-1.5 py-0.2 rounded shrink-0">Closed</span>
-                                        )}
-                                    </div>
-                                    <p className="text-[10px] sm:text-[11px] text-stone-500 font-medium truncate mt-0.5 leading-tight">
-                                        {state.isSunday ? "🥞 Parathas" : "11:30 AM–2:00 PM"}
-                                    </p>
-                                </div>
-                            </div>
-                        </button>
-
-                        {/* Dinner Tab */}
-                        <button
-                            type="button"
-                            onClick={() => setSelectedSlot("Dinner")}
-                            className={`p-2 sm:p-3.5 rounded-xl sm:rounded-2xl flex items-center text-left transition-all cursor-pointer relative min-w-0 max-w-full overflow-hidden box-border ${selectedSlot === "Dinner"
-                                ? "bg-white text-indigo-950 shadow-md ring-2 ring-indigo-500 font-bold"
-                                : "bg-white/60 hover:bg-white text-stone-600 font-medium"
-                                }`}
-                        >
-                            <div className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 w-full">
-                                <div className={`p-1.5 sm:p-2 rounded-lg sm:rounded-xl shrink-0 ${selectedSlot === "Dinner" ? "bg-indigo-600 text-white shadow-sm" : "bg-stone-200 text-stone-500"}`}>
-                                    <Moon className="w-4 h-4 sm:w-5 sm:h-5" />
-                                </div>
-                                <div className="min-w-0 flex-1">
-                                    <div className="flex items-center gap-1 sm:gap-1.5 flex-wrap">
-                                        <span className="text-xs sm:text-base font-black truncate leading-tight">
-                                            {state.isSunday ? "Sunday Dinner" : "Dinner"}
-                                        </span>
-                                        {state.dinnerSlotAvailable ? (
-                                            <span className="text-[9px] sm:text-[10px] bg-green-100 text-green-700 font-extrabold px-1 sm:px-1.5 py-0.2 rounded shrink-0">Open</span>
-                                        ) : (
-                                            <span className="text-[9px] sm:text-[10px] bg-red-100 text-red-600 font-semibold px-1 sm:px-1.5 py-0.2 rounded shrink-0">Closed</span>
-                                        )}
-                                    </div>
-                                    <p className="text-[10px] sm:text-[11px] text-stone-500 font-medium truncate mt-0.5 leading-tight">
-                                        {state.isSunday ? "👑 Feast" : "7:30–10:00 PM"}
-                                    </p>
-                                </div>
-                            </div>
-                        </button>
-                    </div>
-
-                    {/* Today's Special Sabji / Sunday Banner */}
-                    <div className="px-3.5 sm:px-5 py-3 sm:py-3.5 bg-gradient-to-r from-orange-50/70 via-stone-50 to-amber-50/50 border-b border-stone-200/80 flex flex-wrap items-center justify-between gap-3 w-full min-w-0 max-w-full box-border">
-                        {state.isSunday ? (
-                            <div className="flex items-center gap-2.5 text-xs sm:text-sm">
-                                <span className="font-bold text-stone-500 uppercase tracking-wider text-[11px]">
-                                    {selectedSlot === "Lunch" ? "☀️ Sunday Lunch:" : "🌙 Sunday Feast:"}
-                                </span>
-                                <span className={`font-black px-3 py-1 rounded-lg text-xs sm:text-sm shadow-2xs ${selectedSlot === "Lunch"
-                                    ? "bg-amber-500 text-white"
-                                    : "bg-indigo-600 text-white"
-                                    }`}>
-                                    {selectedSlot === "Lunch" ? "🥞 Fresh Stuffed Parathas with Dahi & Butter" : `👑 ${activeSundayName}`}
-                                </span>
-                            </div>
-                        ) : (
-                            <div className="flex items-center gap-2.5 text-xs sm:text-sm">
-                                <span className="font-bold text-stone-500 uppercase tracking-wider text-[11px]">
-                                    Today's Sabji:
-                                </span>
-                                <span className="font-black text-orange-900 bg-orange-100/90 border border-orange-200/90 px-3 py-1 rounded-lg text-xs sm:text-sm shadow-2xs flex items-center gap-1.5">
-                                    <span>🍲</span>
-                                    <span>{activeSabji}</span>
-                                </span>
-                            </div>
-                        )}
-                        <div className="flex items-center gap-2 text-xs font-semibold text-stone-500">
-                            <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                            <span>Freshly prepared for {selectedSlot}</span>
-                        </div>
-                    </div>
-
-                    {/* 2. MAIN MENU CONTENT: SUNDAY SPECIAL vs WEEKDAY 3 THALIS */}
-                    {state.isSunday ? (
-                        /* ===================================================
-                           ☀️ SUNDAY SPECIAL VIEW: NO 3 THALIS!
-                           Lunch: Paratha Special Menu
-                           Dinner: Sunday Special Feast
-                           =================================================== */
-                        <div className="p-4 sm:p-6">
-                            <div className="mb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                                <div>
-                                    <div className="flex items-center gap-2">
-                                        <Badge className={selectedSlot === "Lunch" ? "bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs" : "bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs"}>
-                                            {selectedSlot === "Lunch" ? "☀️ Sunday Lunch Special" : "🌙 Sunday Dinner Special"}
-                                        </Badge>
-                                        <span className="text-xs text-stone-500 font-semibold">• Sunday Exclusive Menu</span>
-                                    </div>
-                                    <h3 className="text-xl sm:text-2xl font-black text-stone-900 tracking-tight mt-1">
-                                        {activeSundayName}
-                                    </h3>
-                                    <p className="text-xs sm:text-sm text-stone-600 font-medium mt-0.5">
-                                        {selectedSlot === "Lunch"
-                                            ? "Authentic Ghar Ke Tawa Parathas served hot with chilled dahi, melting butter and fresh chutney."
-                                            : "Signature grand Sunday evening feast specially prepared for your weekend family dinner."}
-                                    </p>
-                                </div>
-                                <div className="hidden sm:flex items-center gap-2">
-                                    <span className="text-xs font-bold text-stone-600 bg-stone-100 px-3 py-1.5 rounded-full border border-stone-200">
-                                        100% Desi Ghee & Fresh
-                                    </span>
-                                </div>
-                            </div>
-
-                            {/* Featured Sunday Card */}
-                            <div className={`rounded-3xl border-2 p-5 sm:p-7 shadow-lg relative overflow-hidden transition-all ${selectedSlot === "Lunch"
-                                ? "border-amber-300 bg-gradient-to-br from-amber-50/70 via-white to-orange-50/50 shadow-amber-500/5"
-                                : "border-indigo-300 bg-gradient-to-br from-indigo-50/70 via-white to-purple-50/50 shadow-indigo-500/5"
-                                }`}>
-                                <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-
-                                    {/* Left Image */}
-                                    <div className="lg:col-span-5 relative w-full h-56 sm:h-72 rounded-2xl overflow-hidden shadow-md border border-stone-200/80 group">
-                                        <Image
-                                            src={activeSundayImage}
-                                            alt={activeSundayName}
-                                            fill
-                                            unoptimized
-                                            sizes="(max-width: 1024px) 100vw, 40vw"
-                                            className="object-cover group-hover:scale-105 transition-transform duration-500"
-                                            priority
-                                        />
-                                        <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent pointer-events-none" />
-
-                                        <div className="absolute top-3 left-3">
-                                            <span className={`px-2.5 py-1 rounded-lg text-xs font-black uppercase tracking-wider text-white shadow-sm ${selectedSlot === "Lunch" ? "bg-amber-600" : "bg-indigo-600"
-                                                }`}>
-                                                {selectedSlot === "Lunch" ? "🥞 Fresh Tawa Parathas" : "👑 Royal Dinner Feast"}
-                                            </span>
-                                        </div>
-
-                                        <div className="absolute bottom-3 left-3 right-3 text-white">
-                                            <p className="text-xs font-bold opacity-90 truncate">
-                                                {selectedSlot === "Lunch" ? "Served with Dahi, Butter & Chutney" : "Complete Thali with Dessert"}
-                                            </p>
-                                        </div>
-                                    </div>
-
-                                    {/* Right Details */}
-                                    <div className="lg:col-span-7 flex flex-col justify-between">
-                                        <div>
-                                            <div className="flex items-center justify-between gap-3 flex-wrap">
-                                                <div>
-                                                    <h4 className="text-2xl sm:text-3xl font-black text-stone-900 tracking-tight">
-                                                        {activeSundayName}
-                                                    </h4>
-                                                    <p className="text-xs sm:text-sm text-stone-500 font-medium mt-0.5">
-                                                        {selectedSlot === "Lunch" ? "Hot on order • Pure Desi Ghee" : "Grand Weekend Feast • Complete Meal"}
-                                                    </p>
-                                                </div>
-
-                                                {/* Price Display */}
-                                                <div className="flex items-baseline gap-1 bg-white px-4 py-2 rounded-2xl border border-stone-200 shadow-2xs">
-                                                    <span className="text-3xl font-black text-orange-600">
-                                                        ₹{activeSundayPrice}
-                                                    </span>
-                                                    <span className="text-xs text-stone-400 font-bold">/plate</span>
-                                                </div>
-                                            </div>
-
-                                            {/* Divider */}
-                                            <div className="border-t border-stone-200/70 my-4" />
-
-                                            {/* Content specifics */}
-                                            {selectedSlot === "Lunch" ? (
-                                                <div className="space-y-4">
-                                                    {/* Paratha Varieties */}
-                                                    <div>
-                                                        <label className="text-xs font-black uppercase tracking-wider text-amber-900 flex items-center gap-1.5 mb-2">
-                                                            <span>🥞 Paratha Varieties Included:</span>
-                                                        </label>
-                                                        <div className="flex flex-wrap gap-2">
-                                                            {activeSundayParathas.map((paratha, idx) => (
-                                                                <span
-                                                                    key={idx}
-                                                                    className="inline-flex items-center gap-1.5 bg-amber-100/90 text-amber-950 font-extrabold text-xs px-3 py-1.5 rounded-xl border border-amber-300 shadow-2xs"
-                                                                >
-                                                                    <CheckCircle2 className="w-3.5 h-3.5 text-amber-700" />
-                                                                    {paratha}
-                                                                </span>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-
-                                                    {/* Accompaniments */}
-                                                    <div>
-                                                        <label className="text-xs font-black uppercase tracking-wider text-stone-600 flex items-center gap-1.5 mb-2">
-                                                            <span>🥣 Served With (Accompaniments):</span>
-                                                        </label>
-                                                        <div className="flex flex-wrap gap-2">
-                                                            {activeSundayAccompaniments.map((acc, idx) => (
-                                                                <span
-                                                                    key={idx}
-                                                                    className="inline-flex items-center gap-1.5 bg-white text-stone-800 font-bold text-xs px-3 py-1.5 rounded-xl border border-stone-200 shadow-2xs"
-                                                                >
-                                                                    <Sparkles className="w-3.5 h-3.5 text-orange-500" />
-                                                                    {acc}
-                                                                </span>
-                                                            ))}
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            ) : (
-                                                <div>
-                                                    <label className="text-xs font-black uppercase tracking-wider text-indigo-900 flex items-center gap-1.5 mb-2.5">
-                                                        <span>👑 Royal Feast Items:</span>
-                                                    </label>
-                                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                                        {activeSundayDinnerIncludes.map((item, idx) => (
-                                                            <div
-                                                                key={idx}
-                                                                className="flex items-center gap-2 bg-white/90 p-2.5 rounded-xl border border-indigo-100 shadow-2xs"
-                                                            >
-                                                                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                                                                <span className="text-xs font-bold text-stone-800">{formatFeastItem(item)}</span>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                </div>
-                                            )}
-
-                                            {/* Quantity selector inside card */}
-                                            <div className="mt-5 p-3 bg-white rounded-2xl border border-stone-200 flex items-center justify-between gap-3 shadow-2xs">
-                                                <div>
-                                                    <span className="text-xs font-black text-stone-800 block">Select Plates</span>
-                                                    <span className="text-[11px] text-stone-500">₹{activeSundayPrice} × {sundayQty} = ₹{sundayItemsTotal}</span>
-                                                </div>
-
-                                                <div className="flex items-center gap-2 bg-stone-100 rounded-xl p-1 border border-stone-200 shadow-2xs">
-                                                    <button
-                                                        type="button"
-                                                        disabled={sundayQty <= 1}
-                                                        onClick={() => setSundayQty(q => Math.max(1, q - 1))}
-                                                        className={`w-8 h-8 flex items-center justify-center rounded-lg transition-all ${sundayQty > 1
-                                                            ? "bg-white hover:bg-stone-200 text-stone-800 shadow-2xs cursor-pointer active:scale-95"
-                                                            : "text-stone-300 cursor-not-allowed"
-                                                            }`}
-                                                        aria-label="Decrease sunday plates"
-                                                    >
-                                                        <Minus className="w-4 h-4 stroke-[2.5]" />
-                                                    </button>
-                                                    <span className="font-black text-stone-900 min-w-12 text-center text-sm px-1">
-                                                        {sundayQty} {sundayQty === 1 ? "Plate" : "Plates"}
-                                                    </span>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setSundayQty(q => q + 1)}
-                                                        className="w-8 h-8 flex items-center justify-center bg-stone-900 hover:bg-black text-white rounded-lg transition-all cursor-pointer shadow-2xs active:scale-95"
-                                                        aria-label="Increase sunday plates"
-                                                    >
-                                                        <Plus className="w-4 h-4 stroke-[2.5]" />
-                                                    </button>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {/* Direct Action Buttons */}
-                                        <div className="mt-5 pt-4 border-t border-stone-200/80 flex flex-col sm:flex-row items-center gap-3">
-                                            <Button
-                                                type="button"
-                                                variant="outline"
-                                                size="lg"
-                                                disabled={!isSundaySlotOpen}
-                                                onClick={handleSundayAddToCart}
-                                                className="w-full sm:w-1/2 text-sm font-bold text-stone-800 border-stone-300 hover:bg-white cursor-pointer py-6 rounded-xl shadow-2xs"
-                                            >
-                                                <ShoppingCart className="w-4 h-4 mr-2 text-orange-600" />
-                                                Add to Cart
-                                            </Button>
-
-                                            <Button
-                                                type="button"
-                                                size="lg"
-                                                disabled={!isSundaySlotOpen}
-                                                onClick={handleSundayOrderNow}
-                                                className={`w-full sm:w-1/2 text-base font-bold text-white cursor-pointer py-6 rounded-xl shadow-md ${!isSundaySlotOpen
-                                                    ? "bg-stone-300 text-stone-500 cursor-not-allowed"
-                                                    : selectedSlot === "Lunch"
-                                                        ? "bg-orange-600 hover:bg-orange-700 shadow-orange-600/30"
-                                                        : "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/30"
-                                                    }`}
-                                            >
-                                                {!isSundaySlotOpen
-                                                    ? `${selectedSlot} Closed for Today`
-                                                    : `Order Now • ₹${sundayTotalWithDelivery}`}
-                                            </Button>
-                                        </div>
-                                    </div>
-
-                                </div>
-                            </div>
-
-                            {/* 📝 Special Cooking / Meal Instructions for Sunday (Optional) */}
-                            <div className="mt-5 p-4 rounded-2xl bg-white border border-stone-200 shadow-2xs">
-                                <div className="flex items-center justify-between mb-2">
-                                    <div>
-                                        <h4 className="text-xs sm:text-sm font-black text-stone-900 flex items-center gap-1.5">
-                                            <MessageSquare className="w-4 h-4 text-orange-600" />
-                                            Special Instructions for Kitchen (Optional)
-                                        </h4>
-                                        <p className="text-[11px] text-stone-500">
-                                            Koi pasand ya instruction? (e.g. Extra chawal, Kam mirchi, Zyada ghee)
-                                        </p>
-                                    </div>
-                                    {mealInstructions && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setMealInstructions("")}
-                                            className="text-[11px] font-semibold text-stone-400 hover:text-stone-700 cursor-pointer"
-                                        >
-                                            Clear
-                                        </button>
-                                    )}
-                                </div>
-
-                                <div className="flex gap-1.5 mb-2.5 overflow-x-auto pb-1 scrollbar-none">
-                                    {["Extra Chawal", "Kam Teekha", "Bina Pyaj-Lahsun", "Extra Salad", "Zyada Ghee"].map((tag) => {
-                                        const isSelected = mealInstructions.includes(tag);
-                                        return (
-                                            <button
-                                                key={`sunday-${tag}`}
-                                                type="button"
-                                                onClick={() => {
-                                                    if (isSelected) {
-                                                        setMealInstructions(prev => prev.split(',').map(s => s.trim()).filter(s => s !== tag).join(', '));
-                                                    } else {
-                                                        setMealInstructions(prev => prev ? `${prev}, ${tag}` : tag);
-                                                    }
-                                                }}
-                                                className={`text-xs font-bold px-3 py-1.5 rounded-xl border shrink-0 transition-all cursor-pointer ${isSelected
-                                                    ? "bg-orange-100 text-orange-900 border-orange-300 ring-1 ring-orange-400/40"
-                                                    : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-orange-50 hover:border-orange-200"
-                                                    }`}
-                                            >
-                                                {isSelected ? `✓ ${tag}` : `+ ${tag}`}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-
-                                <input
-                                    type="text"
-                                    value={mealInstructions}
-                                    onChange={(e) => setMealInstructions(e.target.value)}
-                                    placeholder="Type your instruction here (e.g. Extra chawal pack kar dena, kam teekha)..."
-                                    className="w-full text-xs sm:text-sm px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:outline-none focus:border-orange-500 transition-all"
-                                />
-                            </div>
-
-                            {/* Sticky Floating Bar for Sunday */}
-                            <div className="sticky bottom-3 z-30 mt-6 bg-white/95 backdrop-blur-md p-4 sm:p-5 rounded-2xl border border-stone-300 shadow-xl shadow-stone-900/10 transition-all">
-                                <div className="flex flex-col lg:flex-row items-center justify-between gap-4">
-
-                                    {/* Selected Meal Info */}
-                                    <div className="w-full lg:w-auto">
-                                        <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
-                                            Sunday {selectedSlot}: {activeSundayName}
-                                        </span>
-                                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                                            <span className="text-base sm:text-lg font-black text-stone-900">
-                                                ₹{sundayItemsTotal}
-                                            </span>
-                                            <Badge variant="secondary" className="bg-orange-100 text-orange-700 font-bold text-xs">
-                                                {sundayQty} Plate{sundayQty > 1 ? "s" : ""}
-                                            </Badge>
-                                            {mealInstructions.trim() && (
-                                                <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 text-[11px] font-medium max-w-[200px] truncate">
-                                                    Note: {mealInstructions}
-                                                </Badge>
-                                            )}
-                                        </div>
-                                        <p className="text-xs text-stone-500 font-medium mt-0.5 break-words">
-                                            Slot: <strong>{selectedSlot}</strong> (Delivery: {selectedSlot === "Lunch" ? "11:30 AM–2:00 PM" : "7:30–10:00 PM"})
-                                        </p>
-                                    </div>
-
-                                    {/* Quantity Control */}
-                                    <div className="w-full lg:w-auto flex items-center justify-between sm:justify-start gap-4">
-                                        <div>
-                                            <label className="text-[11px] font-bold text-stone-400 uppercase block mb-1">
-                                                Quantity
-                                            </label>
-                                            <div className="flex items-center gap-2 bg-white rounded-xl p-1 border border-stone-200 shadow-2xs">
-                                                <button
-                                                    type="button"
-                                                    disabled={sundayQty <= 1}
-                                                    onClick={() => setSundayQty(q => Math.max(1, q - 1))}
-                                                    className="w-8 h-8 flex items-center justify-center hover:bg-stone-100 rounded-lg transition-colors cursor-pointer"
-                                                >
-                                                    <Minus className="w-4 h-4 text-stone-600" />
-                                                </button>
-                                                <span className="font-extrabold text-stone-900 w-6 text-center text-sm">
-                                                    {sundayQty}
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => setSundayQty(q => q + 1)}
-                                                    className="w-8 h-8 flex items-center justify-center hover:bg-stone-100 rounded-lg transition-colors cursor-pointer"
-                                                >
-                                                    <Plus className="w-4 h-4 text-stone-600" />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Action buttons */}
-                                    <div className="w-full lg:w-auto flex flex-col sm:flex-row items-center gap-2">
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="lg"
-                                            disabled={!isSundaySlotOpen}
-                                            onClick={handleSundayAddToCart}
-                                            className="w-full sm:w-auto px-5 py-6 text-sm font-bold border-stone-300 hover:bg-white text-stone-700 rounded-xl cursor-pointer shadow-2xs"
-                                        >
-                                            <ShoppingCart className="w-4 h-4 mr-1.5" />
-                                            Add to Cart
-                                        </Button>
-
-                                        <Button
-                                            size="lg"
-                                            onClick={handleSundayOrderNow}
-                                            disabled={!isSundaySlotOpen}
-                                            className={`w-full sm:w-auto px-8 py-6 text-base font-bold text-white rounded-xl shadow-lg transition-all cursor-pointer ${!isSundaySlotOpen
-                                                ? "bg-stone-300 text-stone-500 cursor-not-allowed shadow-none"
-                                                : selectedSlot === "Lunch"
-                                                    ? "bg-orange-600 hover:bg-orange-700 shadow-orange-600/30"
-                                                    : "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/30"
-                                                }`}
-                                        >
-                                            {!isSundaySlotOpen
-                                                ? `${selectedSlot} Closed for Today`
-                                                : `Order Now • ₹${sundayTotalWithDelivery}`}
-                                        </Button>
-                                    </div>
-                                </div>
-
-                                {selectedSlotDeliveryFee > 0 && isSundaySlotOpen && (
-                                    <p className="text-[11px] text-amber-600 font-semibold text-center lg:text-right mt-2">
-                                        * Includes ₹30 late delivery fee for {selectedSlot}
-                                    </p>
-                                )}
-                            </div>
-                        </div>
-                    ) : (
-                        /* ===================================================
-                           🍱 WEEKDAY VIEW: 3 THALIS DISPLAY (Mon–Sat)
-                           Regular Thali | Desi Special | Paneer Special
-                           =================================================== */
-                        <div className="p-4 sm:p-6">
-                            <div className="mb-4">
-                                <h3 className="text-lg font-black text-stone-900 tracking-tight flex items-center gap-2">
-                                    <Utensils className="w-4 h-4 text-orange-600" />
-                                    Select Your Thali
-                                </h3>
-                                <p className="text-xs text-stone-500">
-                                    Select plates and extra rotis right inside each card, or order directly with 1 tap.
-                                </p>
-                            </div>
-
-                            {/* Cards Grid */}
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 lg:gap-5">
-                                {thaliOptions.map((thali) => {
-                                    const isSelected = selectedThaliId === thali.id;
-                                    const cfg = thaliConfig[thali.id] || { quantity: 1, extraRoti: 0 };
-                                    const cardItemTotal = (thali.price * cfg.quantity) + ((state.extraRotiPrice || 10) * cfg.extraRoti);
-
-                                    return (
-                                        <div
-                                            key={thali.id}
-                                            onClick={() => setSelectedThaliId(thali.id)}
-                                            className={`rounded-2xl border-2 p-4 sm:p-5 flex flex-col justify-between transition-all cursor-pointer relative shadow-sm hover:shadow-md ${isSelected
-                                                ? thali.activeBorder
-                                                : `${thali.themeBorder} bg-white`
-                                                } ${!thali.isAvailable ? "opacity-60 grayscale cursor-not-allowed" : ""}`}
-                                        >
-                                            <div>
-                                                {/* Top Row: Badge + Radio Checkmark */}
-                                                <div className="flex items-center justify-between gap-2 mb-3">
-                                                    <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${thali.badgeColor}`}>
-                                                        {thali.badge}
-                                                    </span>
-                                                    <div className={`w-5 h-5 rounded-full flex items-center justify-center border transition-all ${isSelected
-                                                        ? "bg-orange-600 border-orange-600 text-white"
-                                                        : "border-stone-300 bg-white"
-                                                        }`}>
-                                                        {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
-                                                    </div>
-                                                </div>
-
-                                                {/* Real Thali Plate Dish Photo */}
-                                                <div className="relative w-full h-44 sm:h-48 rounded-xl overflow-hidden mb-3.5 bg-stone-100 group/img shadow-inner border border-stone-200/80">
-                                                    <Image
-                                                        src={thali.image}
-                                                        alt={thali.name}
-                                                        fill
-                                                        unoptimized
-                                                        sizes="(max-width: 768px) 100vw, 33vw"
-                                                        className="object-cover group-hover/img:scale-105 transition-transform duration-500"
-                                                        priority={thali.id === 'regular'}
-                                                    />
-                                                    <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/10 to-transparent pointer-events-none" />
-
-                                                    <div className="absolute bottom-2.5 left-2.5 flex items-center text-white text-[11px] font-bold">
-                                                        <span className="bg-black/70 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/20 truncate flex items-center gap-1.5 shadow-sm">
-                                                            {thali.id === 'paneerSpecial' ? `🧀 ${activePaneerSabji}` : `🍲 ${activeSabji}`}
-                                                        </span>
-                                                    </div>
-                                                </div>
-
-                                                {/* Thali Title & Price */}
-                                                <div className="mb-3">
-                                                    <h4 className="text-lg sm:text-xl font-black text-stone-900">
-                                                        {thali.name}
-                                                    </h4>
-                                                    <div className="flex items-center justify-between gap-2 mt-1.5 flex-wrap">
-                                                        <div className="flex items-baseline gap-1">
-                                                            <span className="text-2xl sm:text-3xl font-black text-orange-600">
-                                                                ₹{thali.price}
-                                                            </span>
-                                                            <span className="text-xs text-stone-400 font-medium">/plate</span>
-                                                        </div>
-
-                                                        {/* Extra Thali / Plates Counter */}
-                                                        <div
-                                                            onClick={(e) => e.stopPropagation()}
-                                                            className="flex items-center gap-1.5 bg-stone-100/90 rounded-xl p-1 border border-stone-200/90 shadow-2xs"
-                                                        >
-                                                            <button
-                                                                type="button"
-                                                                disabled={cfg.quantity <= 1}
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    setSelectedThaliId(thali.id);
-                                                                    updateThaliQty(thali.id, -1);
-                                                                }}
-                                                                className={`w-7 h-7 flex items-center justify-center rounded-lg transition-all ${cfg.quantity > 1
-                                                                    ? "bg-white hover:bg-stone-200 text-stone-800 shadow-2xs cursor-pointer active:scale-95"
-                                                                    : "text-stone-300 cursor-not-allowed"
-                                                                    }`}
-                                                                aria-label="Decrease thali plates"
-                                                            >
-                                                                <Minus className="w-3.5 h-3.5 stroke-[2.5]" />
-                                                            </button>
-                                                            <span className="font-black text-stone-900 min-w-10 text-center text-xs px-1">
-                                                                {cfg.quantity} {cfg.quantity === 1 ? 'Plate' : 'Plates'}
-                                                            </span>
-                                                            <button
-                                                                type="button"
-                                                                onClick={(e) => {
-                                                                    e.stopPropagation();
-                                                                    setSelectedThaliId(thali.id);
-                                                                    updateThaliQty(thali.id, 1);
-                                                                }}
-                                                                className="w-7 h-7 flex items-center justify-center bg-stone-900 hover:bg-black text-white rounded-lg transition-all cursor-pointer shadow-2xs active:scale-95"
-                                                                aria-label="Increase thali plates"
-                                                            >
-                                                                <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-                                                            </button>
-                                                        </div>
-                                                    </div>
-                                                    <p className="text-[11px] text-stone-500 mt-1 leading-tight">
-                                                        {thali.tagline}
-                                                    </p>
-                                                </div>
-
-                                                {/* Divider */}
-                                                <div className="border-t border-stone-100 my-3" />
-
-                                                {/* Ingredients List */}
-                                                <div className="space-y-1.5 mb-3">
-                                                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-stone-400">
-                                                        Items in Plate:
-                                                    </p>
-                                                    {thali.ingredients.map((item, idx) => (
-                                                        <div key={idx} className="flex items-start gap-1.5 text-xs text-stone-700">
-                                                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
-                                                            <span className="font-medium leading-snug">{item}</span>
-                                                        </div>
-                                                    ))}
-                                                </div>
-
-                                                {/* 🫓 Direct Extra Roti Controls (Clean 1-Row Stepper) */}
-                                                <div
-                                                    onClick={(e) => e.stopPropagation()}
-                                                    className="my-2.5 p-2 bg-amber-50/60 rounded-xl border border-amber-200/80 flex items-center justify-between gap-2 shadow-2xs"
-                                                >
-                                                    <div className="flex items-center gap-1.5 min-w-0">
-                                                        <span className="text-base select-none shrink-0">🫓</span>
-                                                        <span className="text-xs font-bold text-stone-900">
-                                                            Extra Roti
-                                                        </span>
-                                                        <span className="text-[11px] font-semibold text-amber-800">
-                                                            (+₹{state.extraRotiPrice || 10})
-                                                        </span>
-                                                    </div>
-
-                                                    {/* Inline Direct Roti Counter [-] [count] [+] */}
-                                                    <div className="flex items-center gap-1 bg-white rounded-lg p-0.5 border border-amber-300 shadow-2xs shrink-0">
-                                                        <button
-                                                            type="button"
-                                                            disabled={cfg.extraRoti <= 0}
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                setSelectedThaliId(thali.id);
-                                                                updateThaliExtraRoti(thali.id, -1);
-                                                            }}
-                                                            className={`w-6 h-6 flex items-center justify-center rounded transition-all ${cfg.extraRoti > 0
-                                                                ? "bg-amber-100 hover:bg-amber-200 text-amber-900 cursor-pointer active:scale-95"
-                                                                : "text-stone-300 cursor-not-allowed"
-                                                                }`}
-                                                            aria-label="Decrease extra roti"
-                                                        >
-                                                            <Minus className="w-3 h-3 stroke-[2.5]" />
-                                                        </button>
-                                                        <span className="font-extrabold text-stone-900 w-5 text-center text-xs">
-                                                            {cfg.extraRoti}
-                                                        </span>
-                                                        <button
-                                                            type="button"
-                                                            onClick={(e) => {
-                                                                e.stopPropagation();
-                                                                setSelectedThaliId(thali.id);
-                                                                updateThaliExtraRoti(thali.id, 1);
-                                                            }}
-                                                            className="w-6 h-6 flex items-center justify-center bg-orange-600 hover:bg-orange-700 text-white rounded transition-all cursor-pointer shadow-2xs active:scale-95"
-                                                            aria-label="Increase extra roti"
-                                                        >
-                                                            <Plus className="w-3 h-3 stroke-[2.5]" />
-                                                        </button>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            {/* Card Actions: Direct Add to Cart & Direct Order */}
-                                            <div className="pt-2 border-t border-stone-100/80 flex items-center gap-2">
-                                                <Button
-                                                    type="button"
-                                                    variant="outline"
-                                                    size="sm"
-                                                    disabled={!thali.isAvailable || !isSlotOpen}
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        setSelectedThaliId(thali.id);
-                                                        handleAddToCart(thali);
-                                                    }}
-                                                    className="w-1/2 text-xs font-bold text-stone-700 border-stone-200 hover:bg-stone-50 cursor-pointer"
-                                                >
-                                                    <ShoppingCart className="w-3.5 h-3.5 mr-1 text-orange-600" />
-                                                    Add to Cart
-                                                </Button>
-
-                                                <Button
-                                                    type="button"
-                                                    size="sm"
-                                                    disabled={!thali.isAvailable || !isSlotOpen}
-                                                    onClick={(e) => {
-                                                        e.stopPropagation();
-                                                        setSelectedThaliId(thali.id);
-                                                        handleOrderNow(thali);
-                                                    }}
-                                                    className={`w-1/2 text-xs font-bold text-white cursor-pointer ${isSelected ? "bg-orange-600 hover:bg-orange-700 shadow-sm" : "bg-stone-800 hover:bg-stone-900"
-                                                        }`}
-                                                >
-                                                    Order • ₹{cardItemTotal}
-                                                </Button>
-                                            </div>
-
-                                            {!thali.isAvailable && (
-                                                <div className="absolute inset-0 bg-white/70 backdrop-blur-2xs rounded-2xl flex items-center justify-center">
-                                                    <Badge variant="destructive" className="text-xs font-bold px-3 py-1">
-                                                        Currently Unavailable
-                                                    </Badge>
-                                                </div>
-                                            )}
-                                        </div>
-                                    );
-                                })}
-                            </div>
-
-                            {/* 📝 Special Cooking / Meal Instructions (Optional) */}
-                            <div className="mt-5 p-4 rounded-2xl bg-white border border-stone-200 shadow-2xs">
-                                <div className="flex items-center justify-between mb-2">
-                                    <div>
-                                        <h4 className="text-xs sm:text-sm font-black text-stone-900 flex items-center gap-1.5">
-                                            <MessageSquare className="w-4 h-4 text-orange-600" />
-                                            Special Instructions for Kitchen (Optional)
-                                        </h4>
-                                        <p className="text-[11px] text-stone-500">
-                                            Koi pasand ya khaas instruction? (e.g. Extra chawal, Kam mirchi, Roti par ghee)
-                                        </p>
-                                    </div>
-                                    {mealInstructions && (
-                                        <button
-                                            type="button"
-                                            onClick={() => setMealInstructions("")}
-                                            className="text-[11px] font-semibold text-stone-400 hover:text-stone-700 cursor-pointer"
-                                        >
-                                            Clear
-                                        </button>
-                                    )}
-                                </div>
-
-                                <div className="flex gap-1.5 mb-2.5 overflow-x-auto pb-1 scrollbar-none">
-                                    {["Extra Chawal", "Kam Teekha", "Bina Pyaj-Lahsun", "Extra Salad", "Roti par Ghee"].map((tag) => {
-                                        const isSelected = mealInstructions.includes(tag);
-                                        return (
-                                            <button
-                                                key={tag}
-                                                type="button"
-                                                onClick={() => {
-                                                    if (isSelected) {
-                                                        setMealInstructions(prev => prev.split(',').map(s => s.trim()).filter(s => s !== tag).join(', '));
-                                                    } else {
-                                                        setMealInstructions(prev => prev ? `${prev}, ${tag}` : tag);
-                                                    }
-                                                }}
-                                                className={`text-xs font-bold px-3 py-1.5 rounded-xl border shrink-0 transition-all cursor-pointer ${isSelected
-                                                    ? "bg-orange-100 text-orange-900 border-orange-300 ring-1 ring-orange-400/40"
-                                                    : "bg-stone-50 text-stone-700 border-stone-200 hover:bg-orange-50 hover:border-orange-200"
-                                                    }`}
-                                            >
-                                                {isSelected ? `✓ ${tag}` : `+ ${tag}`}
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-
-                                <input
-                                    type="text"
-                                    value={mealInstructions}
-                                    onChange={(e) => setMealInstructions(e.target.value)}
-                                    placeholder="Type your instruction here (e.g. Extra chawal pack kar dena, kam teekha)..."
-                                    className="w-full text-xs sm:text-sm px-3.5 py-2.5 bg-stone-50 border border-stone-200 rounded-xl focus:bg-white focus:outline-none focus:border-orange-500 transition-all"
-                                />
-                            </div>
-
-                            {/* Sticky Floating Bar for Weekday */}
-                            <div className="sticky bottom-3 z-30 mt-6 bg-white/95 backdrop-blur-md p-4 sm:p-5 rounded-2xl border border-stone-300 shadow-xl shadow-stone-900/10 transition-all">
-                                <div className="flex flex-col lg:flex-row items-center justify-between gap-4">
-
-                                    {/* Selected Thali Info */}
-                                    <div className="w-full lg:w-auto">
-                                        <span className="text-[10px] font-bold uppercase tracking-wider text-stone-400 block">
-                                            Selected: {currentThali.name}
-                                        </span>
-                                        <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                                            <span className="text-base sm:text-lg font-black text-stone-900">
-                                                ₹{currentItemsTotal}
-                                            </span>
-                                            <Badge variant="secondary" className="bg-orange-100 text-orange-700 font-bold text-xs">
-                                                {currentCfg.quantity} Plate{currentCfg.quantity > 1 ? "s" : ""}
-                                                {currentCfg.extraRoti > 0 ? ` + ${currentCfg.extraRoti} Extra Roti` : ""}
-                                            </Badge>
-                                            {mealInstructions.trim() && (
-                                                <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 text-[11px] font-medium max-w-[200px] truncate">
-                                                    Note: {mealInstructions}
-                                                </Badge>
-                                            )}
-                                        </div>
-                                        <p className="text-xs text-stone-500 font-medium mt-0.5 break-words">
-                                            Slot: <strong>{selectedSlot}</strong> (Delivery: {selectedSlot === "Lunch" ? "11:30 AM–2:00 PM" : "7:30–10:00 PM"})
-                                        </p>
-                                    </div>
-
-                                    {/* Controls: Quantity & Extra Roti for currently selected thali */}
-                                    <div className="w-full lg:w-auto flex items-center justify-between sm:justify-start gap-4">
-                                        {/* Quantity */}
-                                        <div>
-                                            <label className="text-[11px] font-bold text-stone-400 uppercase block mb-1">
-                                                Quantity
-                                            </label>
-                                            <div className="flex items-center gap-2 bg-white rounded-xl p-1 border border-stone-200 shadow-2xs">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => updateThaliQty(currentThali.id, -1)}
-                                                    className="w-8 h-8 flex items-center justify-center hover:bg-stone-100 rounded-lg transition-colors cursor-pointer"
-                                                >
-                                                    <Minus className="w-4 h-4 text-stone-600" />
-                                                </button>
-                                                <span className="font-extrabold text-stone-900 w-6 text-center text-sm">
-                                                    {currentCfg.quantity}
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => updateThaliQty(currentThali.id, 1)}
-                                                    className="w-8 h-8 flex items-center justify-center hover:bg-stone-100 rounded-lg transition-colors cursor-pointer"
-                                                >
-                                                    <Plus className="w-4 h-4 text-stone-600" />
-                                                </button>
-                                            </div>
-                                        </div>
-
-                                        {/* Extra Roti */}
-                                        <div>
-                                            <label className="text-[11px] font-bold text-stone-400 uppercase block mb-1">
-                                                Extra Roti (+₹10)
-                                            </label>
-                                            <div className="flex items-center gap-2 bg-white rounded-xl p-1 border border-stone-200 shadow-2xs">
-                                                <button
-                                                    type="button"
-                                                    onClick={() => updateThaliExtraRoti(currentThali.id, -1)}
-                                                    className="w-8 h-8 flex items-center justify-center hover:bg-stone-100 rounded-lg transition-colors cursor-pointer"
-                                                >
-                                                    <Minus className="w-4 h-4 text-stone-600" />
-                                                </button>
-                                                <span className="font-extrabold text-stone-900 w-6 text-center text-sm">
-                                                    {currentCfg.extraRoti}
-                                                </span>
-                                                <button
-                                                    type="button"
-                                                    onClick={() => updateThaliExtraRoti(currentThali.id, 1)}
-                                                    className="w-8 h-8 flex items-center justify-center hover:bg-stone-100 rounded-lg transition-colors cursor-pointer"
-                                                >
-                                                    <Plus className="w-4 h-4 text-stone-600" />
-                                                </button>
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Order & Add to Cart Action Buttons */}
-                                    <div className="w-full lg:w-auto flex flex-col sm:flex-row items-center gap-2">
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="lg"
-                                            disabled={!isSlotOpen || !currentThali.isAvailable}
-                                            onClick={() => handleAddToCart(currentThali)}
-                                            className="w-full sm:w-auto px-5 py-6 text-sm font-bold border-stone-300 hover:bg-white text-stone-700 rounded-xl cursor-pointer shadow-2xs"
-                                        >
-                                            <ShoppingCart className="w-4 h-4 mr-1.5" />
-                                            Add to Cart
-                                        </Button>
-
-                                        <Button
-                                            size="lg"
-                                            onClick={() => handleOrderNow(currentThali)}
-                                            disabled={!isSlotOpen || !currentThali.isAvailable}
-                                            className={`w-full sm:w-auto px-8 py-6 text-base font-bold text-white rounded-xl shadow-lg transition-all cursor-pointer ${!isSlotOpen || !currentThali.isAvailable
-                                                ? "bg-stone-300 text-stone-500 cursor-not-allowed shadow-none"
-                                                : selectedSlot === "Lunch"
-                                                    ? "bg-orange-600 hover:bg-orange-700 shadow-orange-600/30"
-                                                    : "bg-indigo-600 hover:bg-indigo-700 shadow-indigo-600/30"
-                                                }`}
-                                        >
-                                            {!isSlotOpen
-                                                ? `${selectedSlot} Closed for Today`
-                                                : !currentThali.isAvailable
-                                                    ? `${currentThali.name} Unavailable`
-                                                    : `Order Now • ₹${currentTotalWithDelivery}`}
-                                        </Button>
-                                    </div>
-                                </div>
-
-                                {selectedSlotDeliveryFee > 0 && isSlotOpen && (
-                                    <p className="text-[11px] text-amber-600 font-semibold text-center lg:text-right mt-2">
-                                        * Includes ₹30 late delivery fee for {selectedSlot}
-                                    </p>
-                                )}
-                            </div>
-                        </div>
+            {loading || state.isServiceOff || !state.isAvailable ? (
+                <div role="status" className="rounded-2xl border border-stone-200 bg-white p-6 text-center">
+                    {loading ? 'Checking today’s menu…' : state.isServiceOff ? 'Meal service is paused today.' : (
+                        <>Menu unavailable. <button type="button" className="min-h-11 font-bold text-orange-800 underline" onClick={refreshMenu}>Try again</button></>
                     )}
                 </div>
-            )}
-
-            {/* Compact Trust Badges below */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 mt-6">
-                {[
-                    { icon: Flame, label: "Freshly Made", text: "Every Meal" },
-                    { icon: ShieldCheck, label: "FSSAI Registered", text: "Lic #22226043000221" },
-                    { icon: Leaf, label: "Pure Veg", text: "Home Kitchen" },
-                    { icon: Utensils, label: "Desi Ghee", text: "Pure Ingredients" },
-                ].map((item, idx) => (
-                    <div key={idx} className="flex items-center gap-2 p-2.5 bg-white/70 rounded-xl border border-stone-200/60 shadow-2xs">
-                        <item.icon className="w-4 h-4 text-orange-600 shrink-0" />
-                        <div className="min-w-0">
-                            <p className="text-xs font-bold text-stone-800 truncate">{item.label}</p>
-                            <p className="text-[10px] text-stone-500 truncate">{item.text}</p>
-                        </div>
+            ) : (
+                <>
+                    <div role="group" aria-label="Meal time" className="mb-4 grid grid-cols-2 gap-2 sm:gap-4">
+                        {(['Lunch', 'Dinner'] as const).map(slot => {
+                            const lunch = slot === 'Lunch';
+                            const open = lunch ? state.lunchSlotAvailable : state.dinnerSlotAvailable;
+                            const Icon = lunch ? Sun : Moon;
+                            return (
+                                <button type="button" key={slot} aria-pressed={selectedSlot === slot}
+                                    onClick={() => setSelectedSlot(slot)}
+                                    className="flex min-h-20 cursor-pointer flex-wrap items-center justify-between gap-x-1 rounded-2xl border border-stone-200 bg-white px-3 py-2.5 text-left aria-pressed:border-orange-600 aria-pressed:bg-[#fff4e6] aria-pressed:ring-1 aria-pressed:ring-orange-600 sm:px-5">
+                                    <span className="flex items-center gap-1.5 font-bold sm:text-lg">
+                                        <Icon className={lunch ? 'text-orange-700' : 'text-indigo-700'} size={18} />{slot}
+                                    </span>
+                                    <span className={open ? 'text-xs font-bold text-green-800' : 'text-xs font-semibold text-stone-500'}>
+                                        {open ? 'Open' : 'Closed'}
+                                    </span>
+                                    <span className="w-full text-sm text-stone-600">{lunch ? '11:30 AM–2 PM' : '7:30–10 PM'}</span>
+                                </button>
+                            );
+                        })}
                     </div>
-                ))}
-            </div>
-
-            {/* Zomato/Swiggy Style Customizer Modal */}
-            <ThaliCustomizerModal
-                isOpen={customizerOpen}
-                onClose={() => setCustomizerOpen(false)}
-                thali={customizingThali}
-                selectedSlot={selectedSlot}
-                isSunday={!!state.isSunday}
-                extraRotiPrice={state.extraRotiPrice || 10}
-                initialQuantity={customizingThali ? (thaliConfig[customizingThali.id]?.quantity || 1) : 1}
-                initialExtraRoti={customizingThali ? (thaliConfig[customizingThali.id]?.extraRoti || 0) : 0}
-                initialInstructions={mealInstructions}
-                isSlotLate={isSlotLate}
-                onAddToCart={(thali, qty, extraRoti, inst) => {
-                    if (inst !== undefined) setMealInstructions(inst);
-                    handleCustomizedAddToCart(thali, qty, extraRoti, inst);
-                }}
-                onOrderNow={(thali, qty, extraRoti, inst) => {
-                    if (inst !== undefined) setMealInstructions(inst);
-                    handleCustomizedOrderNow(thali, qty, extraRoti, inst);
-                }}
-            />
+                    {!sunday && available.length > 1 && (
+                        <div role="group" aria-label="Choose thali" className="mb-3 grid grid-flow-col auto-cols-fr gap-2">
+                            {available.map(t => (
+                                <button key={t.id} type="button" aria-pressed={currentThali.id === t.id}
+                                    className="cursor-pointer rounded-xl border border-stone-200 bg-white p-2 text-sm font-semibold aria-pressed:border-[#402414] aria-pressed:bg-[#402414] aria-pressed:text-white"
+                                    onClick={() => setSelectedThaliId(t.id)}>
+                                    <span className="block">{t.name.replace(/ (Special )?Thali$/, '')}</span>
+                                    <span className="inline-flex items-center gap-1 font-bold">
+                                        {currentThali.id === t.id && <Check size={14} />}₹{t.price}
+                                    </span>
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                    {!canServe ? (
+                        <p role="status" className="rounded-2xl bg-white p-5 text-center">No thalis available today.</p>
+                    ) : (
+                        <article className="overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-sm md:grid md:grid-cols-[44%_1fr]">
+                            <div className="flex items-start gap-3 p-4 md:flex-col md:gap-5 md:bg-[#fff8eb] md:p-6">
+                                <div className="relative aspect-square w-[30%] shrink-0 overflow-hidden rounded-2xl bg-stone-100 md:aspect-[3/2] md:w-full">
+                                    <Image src={image} alt={name + ' · ' + selectedSlot} fill sizes="(max-width: 767px) 30vw, 390px"
+                                        unoptimized={!image.startsWith("/thali-")} className="object-cover" />
+                                </div>
+                                <div className="min-w-0 flex-1 break-words" aria-live="polite">
+                                    <h3 className="text-lg font-bold leading-tight tracking-tight text-[#301b10] md:text-2xl">{name}</h3>
+                                    <p className="mt-1 text-lg font-bold text-orange-800">₹{price} <span className="text-sm font-medium text-stone-500">/ plate</span></p>
+                                    <p className="mt-1 text-sm leading-relaxed text-stone-600 md:text-base">{contents}</p>
+                                </div>
+                            </div>
+                            <div className="mx-4 flex min-w-0 flex-col justify-center gap-3 border-t border-stone-100 py-4 md:mx-7 md:border-0 md:py-7">
+                                {isSlotOpen ? (
+                                    <>
+                                        <div className="flex items-center justify-between gap-2">
+                                            <span className="font-semibold">Plates</span>
+                                            <Stepper label="plates" min={1} count={sunday ? sundayQty : currentCfg.quantity}
+                                                change={delta => sunday ? setSundayQty(q => Math.max(1, q + delta)) : updateThaliQty(currentThali.id, delta)} />
+                                        </div>
+                                        {!sunday && (
+                                            <div className="flex items-center justify-between gap-2">
+                                                <span className="font-semibold">Extra roti <span className="text-sm font-medium text-stone-600">+₹{state.extraRotiPrice || 10} each</span></span>
+                                                <Stepper label="extra roti" min={0} count={currentCfg.extraRoti}
+                                                    change={delta => updateThaliExtraRoti(currentThali.id, delta)} />
+                                            </div>
+                                        )}
+                                        <details className="group rounded-xl bg-stone-50 px-3">
+                                            <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-stone-700">
+                                                <MessageSquare size={16} />{mealInstructions ? 'Edit kitchen note' : 'Add a kitchen note'}
+                                                <ChevronDown size={16} className="ml-auto group-open:rotate-180" />
+                                            </summary>
+                                            <div className="flex flex-wrap gap-1.5 pb-3">
+                                                {suggestions.map(tag => {
+                                                    const notes = mealInstructions.split(',').map(v => v.trim()).filter(Boolean);
+                                                    const checked = notes.includes(tag);
+                                                    return (
+                                                        <button key={tag} type="button" aria-pressed={checked}
+                                                            className="min-h-9 rounded-full border border-stone-200 bg-white px-3 text-sm aria-pressed:bg-orange-100"
+                                                            onClick={() => setMealInstructions((checked ? notes.filter(v => v !== tag) : [...notes, tag]).join(', '))}>
+                                                            {tag}
+                                                        </button>
+                                                    );
+                                                })}
+                                                <input aria-label="Kitchen note" placeholder="Your request" value={mealInstructions}
+                                                    className="min-h-11 w-full rounded-lg border border-stone-200 bg-white px-3 text-base"
+                                                    onChange={e => setMealInstructions(e.target.value)} />
+                                                {mealInstructions && <button type="button" className="text-sm font-semibold text-orange-800" onClick={() => setMealInstructions('')}>Clear</button>}
+                                                <p className="w-full text-xs text-stone-600">Notes apply to Order now only.</p>
+                                            </div>
+                                        </details>
+                                        <div className="flex items-center justify-between gap-2 text-sm text-stone-600">
+                                            <span>{selectedSlot} delivery</span>
+                                            <strong className={selectedSlotDeliveryFee ? 'text-stone-800' : 'text-green-800'}>
+                                                {selectedSlotDeliveryFee ? '₹' + selectedSlotDeliveryFee : 'Free'}
+                                            </strong>
+                                        </div>
+                                        <div className="grid grid-cols-[2fr_3fr] gap-2">
+                                            <button type="button" className="flex min-h-12 cursor-pointer items-center justify-center gap-1 rounded-xl border border-orange-200 text-sm font-bold text-orange-800 hover:bg-orange-50"
+                                                onClick={() => sunday ? handleSundayAddToCart() : handleCustomizedAddToCart(currentThali, currentCfg.quantity, currentCfg.extraRoti)}>
+                                                <ShoppingCart size={16} /> Add to cart
+                                            </button>
+                                            <button type="button" className="min-h-12 cursor-pointer rounded-xl bg-[#c94208] px-1 text-sm font-bold text-white hover:bg-orange-800 sm:text-base"
+                                                onClick={() => sunday ? handleSundayOrderNow() : handleCustomizedOrderNow(currentThali, currentCfg.quantity, currentCfg.extraRoti)}>
+                                                Order now · ₹{total}
+                                            </button>
+                                        </div>
+                                    </>
+                                ) : (
+                                    <div role="status" className="text-sm text-stone-600">
+                                        <p>{selectedSlot} orders are closed.</p>
+                                        {(lunchSelected ? state.dinnerSlotAvailable : state.lunchSlotAvailable) && (
+                                            <button type="button" className="min-h-11 cursor-pointer font-bold text-orange-800"
+                                                onClick={() => setSelectedSlot(lunchSelected ? 'Dinner' : 'Lunch')}>
+                                                View {lunchSelected ? 'Dinner' : 'Lunch'} menu →
+                                            </button>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        </article>
+                    )}
+                    {!sunday && canServe && available.length < thaliOptions.length && (
+                        <p className="mt-3 text-center text-sm text-stone-500">
+                            Unavailable today · {thaliOptions.filter(t => !t.isAvailable).map(t => t.name).join(', ')}
+                        </p>
+                    )}
+                </>
+            )}
         </div>
     );
 }
