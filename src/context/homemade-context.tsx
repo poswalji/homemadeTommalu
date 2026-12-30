@@ -10,6 +10,7 @@ export interface ThaliOption {
     isAvailable: boolean;
     badge?: string;
     image?: string;
+    dinnerImage?: string;
     items: string[];
 }
 
@@ -212,6 +213,7 @@ export function HomemadeProvider({ children }: { children: ReactNode }) {
                             price: data.thalis.regular?.price ?? price ?? 99,
                             isAvailable: data.thalis.regular?.isAvailable !== false,
                             badge: data.thalis.regular?.badge || "Everyday Value",
+                            dinnerImage: data.thalis.regular?.dinnerImage,
                             image: data.thalis.regular?.image || "/thali-regular.jpg",
                             items: data.thalis.regular?.items || ["1 Seasonal Sabji", "4 Roti, Dal", "Rice", "Salad"]
                         },
@@ -221,6 +223,7 @@ export function HomemadeProvider({ children }: { children: ReactNode }) {
                             price: data.thalis.desiSpecial?.price ?? 119,
                             isAvailable: Boolean(data.thalis.desiSpecial?.isAvailable),
                             badge: data.thalis.desiSpecial?.badge || "Desi Ghee & Raita",
+                            dinnerImage: data.thalis.desiSpecial?.dinnerImage,
                             image: data.thalis.desiSpecial?.image || "/thali-desi.jpg",
                             items: data.thalis.desiSpecial?.items || ["1 Seasonal Sabji", "Dal", "6 Ghee Roti / Chawal", "Boondi Raita", "Lahsun Chutney", "Salad"]
                         },
@@ -230,6 +233,7 @@ export function HomemadeProvider({ children }: { children: ReactNode }) {
                             price: data.thalis.paneerSpecial?.price ?? 199,
                             isAvailable: Boolean(data.thalis.paneerSpecial?.isAvailable),
                             badge: data.thalis.paneerSpecial?.badge || "Royal Paneer Feast",
+                            dinnerImage: data.thalis.paneerSpecial?.dinnerImage,
                             image: data.thalis.paneerSpecial?.image || "/thali-paneer.jpg",
                             items: data.thalis.paneerSpecial?.items || ["1 Paneer Sabji", "Dal", "4 Ghee Roti", "Jeera Rice", "Boondi Raita", "Salad", "1 Gulab Jamun"]
                         }

@@ -496,6 +496,7 @@ export function DailyMenuEditor() {
         regularPrice: 99,
         regularAvailable: true,
         regularImage: "/thali-regular.jpg",
+        regularDinnerImage: "/thali-regular.jpg",
         regularDescription: "Daily comfort meal with home-style goodness",
         regularUniqueItems: "",
         regularChecklist: [
@@ -510,6 +511,7 @@ export function DailyMenuEditor() {
         desiPrice: 119,
         desiAvailable: false,
         desiImage: "/thali-desi.jpg",
+        desiDinnerImage: "/thali-desi.jpg",
         desiDescription: "Rich meal with extra roti, raita & garlic chutney",
         desiUniqueItems: "Boondi Raita, Lahsun Chutney, 5 Ghee Roti",
         desiChecklist: [
@@ -526,6 +528,7 @@ export function DailyMenuEditor() {
         paneerPrice: 199,
         paneerAvailable: false,
         paneerImage: "/thali-paneer.jpg",
+        paneerDinnerImage: "/thali-paneer.jpg",
         paneerSabji: "Paneer Butter Masala",
         paneerDescription: "Premium royal feast with rich paneer delicacy & sweet",
         paneerUniqueItems: "Boondi Raita, 1 Gulab Jamun",
@@ -674,6 +677,7 @@ export function DailyMenuEditor() {
         isOpen: boolean;
         thaliId: "regular" | "desiSpecial" | "paneerSpecial" | "sunday" | "sundayLunch";
         title: string;
+        slot?: 'lunch' | 'dinner';
         currentImage: string;
         defaultImage: string;
     } | null>(null);
@@ -774,6 +778,7 @@ export function DailyMenuEditor() {
                 regularPrice: thalis.regular?.price ?? wm.fixedPrice ?? 99,
                 regularAvailable: thalis.regular?.isAvailable !== false,
                 regularImage: thalis.regular?.image || "/thali-regular.jpg",
+                regularDinnerImage: thalis.regular?.dinnerImage || thalis.regular?.image || "/thali-regular.jpg",
                 regularDescription: thalis.regular?.description || "Daily comfort meal with home-style goodness",
                 regularUniqueItems: regularUnique,
                 regularChecklist: regChecklist,
@@ -781,6 +786,7 @@ export function DailyMenuEditor() {
                 desiPrice: thalis.desiSpecial?.price ?? 119,
                 desiAvailable: Boolean(thalis.desiSpecial?.isAvailable),
                 desiImage: thalis.desiSpecial?.image || "/thali-desi.jpg",
+                desiDinnerImage: thalis.desiSpecial?.dinnerImage || thalis.desiSpecial?.image || "/thali-desi.jpg",
                 desiDescription: thalis.desiSpecial?.description || "Rich meal with extra roti, raita & garlic chutney",
                 desiUniqueItems: desiUnique,
                 desiChecklist: desiChecklist,
@@ -788,6 +794,7 @@ export function DailyMenuEditor() {
                 paneerPrice: thalis.paneerSpecial?.price ?? 199,
                 paneerAvailable: Boolean(thalis.paneerSpecial?.isAvailable),
                 paneerImage: thalis.paneerSpecial?.image || "/thali-paneer.jpg",
+                paneerDinnerImage: thalis.paneerSpecial?.dinnerImage || thalis.paneerSpecial?.image || "/thali-paneer.jpg",
                 paneerSabji: wm.paneerSabji || m.paneerSabji || "Paneer Butter Masala",
                 paneerDescription: thalis.paneerSpecial?.description || "Premium royal feast with rich paneer delicacy & sweet",
                 paneerUniqueItems: paneerUnique,
@@ -848,6 +855,9 @@ export function DailyMenuEditor() {
             .filter(Boolean);
     }, [menuForm.paneerChecklist]);
 
+    const photoMeal = previewSlot === 'lunch' ? 'Lunch' : 'Dinner';
+    const photoSabji = previewSlot === 'lunch' ? menuForm.lunchSabji : menuForm.dinnerSabji;
+
     // Quick AI image generation based on current menu form dishes
     const quickGenerateAiPhoto = (thaliId: "regular" | "desiSpecial" | "paneerSpecial" | "sunday" | "sundayLunch") => {
         const dishText = thaliId === "paneerSpecial"
@@ -856,16 +866,16 @@ export function DailyMenuEditor() {
                 ? (menuForm.sundayParathas || "Paratha")
                 : thaliId === "sunday"
                     ? (menuForm.sundayItemName || menuForm.specialSabzi || "Chole Bhature")
-                    : (menuForm.lunchSabji || menuForm.dinnerSabji || "Seasonal Sabji");
+                    : (photoSabji || "Seasonal Sabji");
 
         const matched = matchAiImageForMenu(dishText, thaliId);
 
         if (thaliId === "regular") {
-            setMenuForm(prev => ({ ...prev, regularImage: matched.url }));
+            setMenuForm(prev => ({ ...prev, [previewSlot === 'dinner' ? 'regularDinnerImage' : 'regularImage']: matched.url }));
         } else if (thaliId === "desiSpecial") {
-            setMenuForm(prev => ({ ...prev, desiImage: matched.url }));
+            setMenuForm(prev => ({ ...prev, [previewSlot === 'dinner' ? 'desiDinnerImage' : 'desiImage']: matched.url }));
         } else if (thaliId === "paneerSpecial") {
-            setMenuForm(prev => ({ ...prev, paneerImage: matched.url }));
+            setMenuForm(prev => ({ ...prev, [previewSlot === 'dinner' ? 'paneerDinnerImage' : 'paneerImage']: matched.url }));
         } else if (thaliId === "sundayLunch") {
             setMenuForm(prev => ({ ...prev, sundayLunchImage: matched.url }));
         } else {
@@ -905,6 +915,7 @@ export function DailyMenuEditor() {
                 dinnerArr.unshift(defaultRotiStr);
             }
 
+            const original = JSON.parse(initialFormRef.current);
             const payload: any = {
                 date: dateStr,
 
@@ -923,21 +934,24 @@ export function DailyMenuEditor() {
                 // Section 2: Weekday Three Thalis (Admin-Checked Items)
                 regularPrice: Math.max(1, Number(menuForm.regularPrice) || 99),
                 regularAvailable: Boolean(menuForm.regularAvailable),
-                regularImage: menuForm.regularImage || '/thali-regular.jpg',
+                ...(menuForm.regularImage !== original.regularImage ? { regularImage: menuForm.regularImage } : {}),
+                ...(menuForm.regularDinnerImage !== original.regularDinnerImage ? { regularDinnerImage: menuForm.regularDinnerImage } : {}),
                 regularDescription: (menuForm.regularDescription || '').trim(),
                 regularUniqueItems: extractUniqueItems(regularComposed, menuForm.lunchSabji || '', defaultRotiStr, menuForm.lunchItemsList || ''),
                 regularItems: regularComposed,
 
                 desiPrice: Math.max(1, Number(menuForm.desiPrice) || 119),
                 desiAvailable: Boolean(menuForm.desiAvailable),
-                desiImage: menuForm.desiImage || '/thali-desi.jpg',
+                ...(menuForm.desiImage !== original.desiImage ? { desiImage: menuForm.desiImage } : {}),
+                ...(menuForm.desiDinnerImage !== original.desiDinnerImage ? { desiDinnerImage: menuForm.desiDinnerImage } : {}),
                 desiDescription: (menuForm.desiDescription || '').trim(),
                 desiUniqueItems: extractUniqueItems(desiComposed, menuForm.lunchSabji || '', defaultRotiStr, menuForm.lunchItemsList || ''),
                 desiItems: desiComposed,
 
                 paneerPrice: Math.max(1, Number(menuForm.paneerPrice) || 199),
                 paneerAvailable: Boolean(menuForm.paneerAvailable),
-                paneerImage: menuForm.paneerImage || '/thali-paneer.jpg',
+                ...(menuForm.paneerImage !== original.paneerImage ? { paneerImage: menuForm.paneerImage } : {}),
+                ...(menuForm.paneerDinnerImage !== original.paneerDinnerImage ? { paneerDinnerImage: menuForm.paneerDinnerImage } : {}),
                 paneerSabji: (menuForm.paneerSabji || 'Paneer Butter Masala').trim(),
                 paneerDescription: (menuForm.paneerDescription || '').trim(),
                 paneerUniqueItems: extractUniqueItems(paneerComposed, menuForm.paneerSabji || '', defaultRotiStr, menuForm.lunchItemsList || ''),
@@ -1309,7 +1323,7 @@ export function DailyMenuEditor() {
                                             Thalis · Monday to Saturday
                                         </h3>
                                         <p className="text-xs text-stone-500 font-medium">
-                                            Review each thali separately. Only checked items are included.
+                                            Choose Lunch or Dinner for photos across all three thalis. Checklists apply to both meals.
                                         </p>
                                     </div>
                                 </div>
@@ -1349,17 +1363,25 @@ export function DailyMenuEditor() {
                                                 className="text-xs text-stone-600 h-8"
                                             />
 
-                                            {/* Photo Preview & AI Studio Buttons */}
+                                            <div role="group" aria-label="Photo meal" className="flex gap-1 rounded-xl bg-stone-100 p-1">
+                                                {(['lunch', 'dinner'] as const).map(slot => (
+                                                    <button key={slot} type="button" aria-pressed={slot === previewSlot}
+                                                        onClick={() => setPreviewSlot(slot)}
+                                                        className="min-h-10 flex-1 rounded-lg text-xs font-bold text-stone-600 aria-pressed:bg-white aria-pressed:text-orange-800 aria-pressed:shadow-sm">
+                                                        {slot === 'lunch' ? 'Lunch photo' : 'Dinner photo'}
+                                                    </button>
+                                                ))}
+                                            </div>
                                             <div className="relative w-full h-36 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 group">
                                                 <Image
-                                                    src={menuForm.regularImage || "/thali-regular.jpg"}
-                                                    alt="Regular Thali"
+                                                    src={(previewSlot === 'dinner' ? menuForm.regularDinnerImage : menuForm.regularImage) || "/thali-regular.jpg"}
+                                                    alt={`Regular Thali · ${photoMeal}`}
                                                     fill
                                                     unoptimized
                                                     className="object-cover group-hover:scale-105 transition-transform duration-300"
                                                 />
                                                 <span className="absolute bottom-1.5 right-1.5 bg-black/70 backdrop-blur-xs text-[10px] font-bold text-white px-2 py-0.5 rounded-md truncate max-w-[85%]">
-                                                    {menuForm.lunchSabji || "Seasonal Sabji"}
+                                                    {photoSabji || "Seasonal Sabji"}
                                                 </span>
                                             </div>
 
@@ -1381,8 +1403,9 @@ export function DailyMenuEditor() {
                                                     onClick={() => setActiveImageModal({
                                                         isOpen: true,
                                                         thaliId: "regular",
-                                                        title: "Regular Thali",
-                                                        currentImage: menuForm.regularImage || "/thali-regular.jpg",
+                                                        slot: previewSlot,
+                                                        title: `Regular Thali · ${photoMeal}`,
+                                                        currentImage: (previewSlot === 'dinner' ? menuForm.regularDinnerImage : menuForm.regularImage) || "/thali-regular.jpg",
                                                         defaultImage: "/thali-regular.jpg"
                                                     })}
                                                     className="h-8 text-xs font-bold text-stone-600 hover:text-stone-900"
@@ -1394,9 +1417,9 @@ export function DailyMenuEditor() {
                                                     type="button"
                                                     size="sm"
                                                     variant="ghost"
-                                                    onClick={() => setMenuForm(prev => ({ ...prev, regularImage: "/thali-regular.jpg" }))}
+                                                    onClick={() => setMenuForm(prev => ({ ...prev, [previewSlot === 'dinner' ? 'regularDinnerImage' : 'regularImage']: "/thali-regular.jpg" }))}
                                                     className="h-8 text-xs text-stone-400 hover:text-stone-700 px-2"
-                                                    title="Reset to default photo"
+                                                    title={`Reset ${photoMeal} photo`}
                                                 >
                                                     <RotateCcw className="w-3.5 h-3.5" />
                                                 </Button>
@@ -1472,11 +1495,19 @@ export function DailyMenuEditor() {
                                                 className="text-xs text-stone-600 h-8"
                                             />
 
-                                            {/* Photo Preview & AI Studio Buttons */}
+                                            <div role="group" aria-label="Photo meal" className="flex gap-1 rounded-xl bg-stone-100 p-1">
+                                                {(['lunch', 'dinner'] as const).map(slot => (
+                                                    <button key={slot} type="button" aria-pressed={slot === previewSlot}
+                                                        onClick={() => setPreviewSlot(slot)}
+                                                        className="min-h-10 flex-1 rounded-lg text-xs font-bold text-stone-600 aria-pressed:bg-white aria-pressed:text-orange-800 aria-pressed:shadow-sm">
+                                                        {slot === 'lunch' ? 'Lunch photo' : 'Dinner photo'}
+                                                    </button>
+                                                ))}
+                                            </div>
                                             <div className="relative w-full h-36 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 group">
                                                 <Image
-                                                    src={menuForm.desiImage || "/thali-desi.jpg"}
-                                                    alt="Desi Special Thali"
+                                                    src={(previewSlot === 'dinner' ? menuForm.desiDinnerImage : menuForm.desiImage) || "/thali-desi.jpg"}
+                                                    alt={`Desi Special Thali · ${photoMeal}`}
                                                     fill
                                                     unoptimized
                                                     className="object-cover group-hover:scale-105 transition-transform duration-300"
@@ -1504,8 +1535,9 @@ export function DailyMenuEditor() {
                                                     onClick={() => setActiveImageModal({
                                                         isOpen: true,
                                                         thaliId: "desiSpecial",
-                                                        title: "Desi Special Thali",
-                                                        currentImage: menuForm.desiImage || "/thali-desi.jpg",
+                                                        slot: previewSlot,
+                                                        title: `Desi Special Thali · ${photoMeal}`,
+                                                        currentImage: (previewSlot === 'dinner' ? menuForm.desiDinnerImage : menuForm.desiImage) || "/thali-desi.jpg",
                                                         defaultImage: "/thali-desi.jpg"
                                                     })}
                                                     className="h-8 text-xs font-bold text-stone-600 hover:text-stone-900"
@@ -1517,9 +1549,9 @@ export function DailyMenuEditor() {
                                                     type="button"
                                                     size="sm"
                                                     variant="ghost"
-                                                    onClick={() => setMenuForm(prev => ({ ...prev, desiImage: "/thali-desi.jpg" }))}
+                                                    onClick={() => setMenuForm(prev => ({ ...prev, [previewSlot === 'dinner' ? 'desiDinnerImage' : 'desiImage']: "/thali-desi.jpg" }))}
                                                     className="h-8 text-xs text-stone-400 hover:text-stone-700 px-2"
-                                                    title="Reset to default photo"
+                                                    title={`Reset ${photoMeal} photo`}
                                                 >
                                                     <RotateCcw className="w-3.5 h-3.5" />
                                                 </Button>
@@ -1618,11 +1650,19 @@ export function DailyMenuEditor() {
                                                 </div>
                                             </div>
 
-                                            {/* Photo Preview & AI Studio Buttons */}
+                                            <div role="group" aria-label="Photo meal" className="flex gap-1 rounded-xl bg-stone-100 p-1">
+                                                {(['lunch', 'dinner'] as const).map(slot => (
+                                                    <button key={slot} type="button" aria-pressed={slot === previewSlot}
+                                                        onClick={() => setPreviewSlot(slot)}
+                                                        className="min-h-10 flex-1 rounded-lg text-xs font-bold text-stone-600 aria-pressed:bg-white aria-pressed:text-orange-800 aria-pressed:shadow-sm">
+                                                        {slot === 'lunch' ? 'Lunch photo' : 'Dinner photo'}
+                                                    </button>
+                                                ))}
+                                            </div>
                                             <div className="relative w-full h-32 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 group">
                                                 <Image
-                                                    src={menuForm.paneerImage || "/thali-paneer.jpg"}
-                                                    alt="Paneer Special Thali"
+                                                    src={(previewSlot === 'dinner' ? menuForm.paneerDinnerImage : menuForm.paneerImage) || "/thali-paneer.jpg"}
+                                                    alt={`Paneer Special Thali · ${photoMeal}`}
                                                     fill
                                                     unoptimized
                                                     className="object-cover group-hover:scale-105 transition-transform duration-300"
@@ -1650,8 +1690,9 @@ export function DailyMenuEditor() {
                                                     onClick={() => setActiveImageModal({
                                                         isOpen: true,
                                                         thaliId: "paneerSpecial",
-                                                        title: "Paneer Special Thali",
-                                                        currentImage: menuForm.paneerImage || "/thali-paneer.jpg",
+                                                        slot: previewSlot,
+                                                        title: `Paneer Special Thali · ${photoMeal}`,
+                                                        currentImage: (previewSlot === 'dinner' ? menuForm.paneerDinnerImage : menuForm.paneerImage) || "/thali-paneer.jpg",
                                                         defaultImage: "/thali-paneer.jpg"
                                                     })}
                                                     className="h-8 text-xs font-bold text-stone-600 hover:text-stone-900"
@@ -1663,9 +1704,9 @@ export function DailyMenuEditor() {
                                                     type="button"
                                                     size="sm"
                                                     variant="ghost"
-                                                    onClick={() => setMenuForm(prev => ({ ...prev, paneerImage: "/thali-paneer.jpg" }))}
+                                                    onClick={() => setMenuForm(prev => ({ ...prev, [previewSlot === 'dinner' ? 'paneerDinnerImage' : 'paneerImage']: "/thali-paneer.jpg" }))}
                                                     className="h-8 text-xs text-stone-400 hover:text-stone-700 px-2"
-                                                    title="Reset to default photo"
+                                                    title={`Reset ${photoMeal} photo`}
                                                 >
                                                     <RotateCcw className="w-3.5 h-3.5" />
                                                 </Button>
@@ -2370,11 +2411,11 @@ export function DailyMenuEditor() {
                     currentImage={activeImageModal.currentImage}
                     defaultImage={activeImageModal.defaultImage}
                     menuDetails={{
-                        sabji: menuForm.lunchSabji || menuForm.dinnerSabji,
+                        sabji: activeImageModal.slot === 'dinner' ? menuForm.dinnerSabji : menuForm.lunchSabji,
                         paneerSabji: menuForm.paneerSabji,
                         rotiName: menuForm.rotiName,
                         rotiQty: menuForm.rotiQty,
-                        items: menuForm.lunchItemsList,
+                        items: activeImageModal.slot === 'dinner' ? menuForm.dinnerItemsList : menuForm.lunchItemsList,
                         isSunday: isSelectedDateSunday,
                         sundayItem: activeImageModal.thaliId === "sundayLunch" 
                             ? menuForm.sundayParathas 
@@ -2382,11 +2423,11 @@ export function DailyMenuEditor() {
                     }}
                     onApplyImage={(newUrl) => {
                         if (activeImageModal.thaliId === "regular") {
-                            setMenuForm(prev => ({ ...prev, regularImage: newUrl }));
+                            setMenuForm(prev => ({ ...prev, [activeImageModal.slot === 'dinner' ? 'regularDinnerImage' : 'regularImage']: newUrl }));
                         } else if (activeImageModal.thaliId === "desiSpecial") {
-                            setMenuForm(prev => ({ ...prev, desiImage: newUrl }));
+                            setMenuForm(prev => ({ ...prev, [activeImageModal.slot === 'dinner' ? 'desiDinnerImage' : 'desiImage']: newUrl }));
                         } else if (activeImageModal.thaliId === "paneerSpecial") {
-                            setMenuForm(prev => ({ ...prev, paneerImage: newUrl }));
+                            setMenuForm(prev => ({ ...prev, [activeImageModal.slot === 'dinner' ? 'paneerDinnerImage' : 'paneerImage']: newUrl }));
                         } else if (activeImageModal.thaliId === "sundayLunch") {
                             setMenuForm(prev => ({ ...prev, sundayLunchImage: newUrl }));
                         } else {
