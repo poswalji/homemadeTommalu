@@ -43,6 +43,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     isAuthenticated: false,
   });
 
+  const [hydrated, setHydrated] = useState(false);
   // Load cart from localStorage on mount
   useEffect(() => {
     try {
@@ -50,22 +51,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (saved) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) {
-          setState((prev) => ({ ...prev, cart: parsed }));
+          setState((prev) => ({ ...prev, cart: parsed.filter(item =>
+            typeof item?.id === "string" && typeof item.name === "string" &&
+            Number.isSafeInteger(item.quantity) && item.quantity > 0 &&
+            Number.isFinite(item.price) && item.price >= 0) }));
         }
       }
     } catch (e) {
       console.error("Failed to load cart from localStorage", e);
-    }
+    } finally { setHydrated(true); }
   }, []);
 
   // Save cart to localStorage on update
   useEffect(() => {
+    if (!hydrated) return;
     try {
       localStorage.setItem("tommalu_app_cart", JSON.stringify(state.cart));
     } catch (e) {
       console.error("Failed to save cart to localStorage", e);
     }
-  }, [state.cart]);
+  }, [state.cart, hydrated]);
 
   const addToCart = useCallback((item: Omit<CartItem, "quantity">) => {
     setState((prev) => {
@@ -75,7 +80,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ...prev,
           cart: prev.cart.map((cartItem) =>
             cartItem.id === item.id
-              ? { ...cartItem, quantity: cartItem.quantity + 1 }
+              ? { ...cartItem, ...item, quantity: cartItem.quantity + 1 }
               : cartItem
           ),
         };
@@ -95,6 +100,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const updateCartQuantity = useCallback((id: string, quantity: number) => {
+    if (!Number.isSafeInteger(quantity) || quantity < 1) return;
     setState((prev) => ({
       ...prev,
       cart: prev.cart.map((item) =>

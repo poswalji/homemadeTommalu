@@ -11,7 +11,7 @@ import {
     DialogTitle,
     DialogDescription,
 } from "@/components/ui/dialog";
-import { useAuthMe, useMyOrders } from "@/hooks/api";
+import { useAuthMe } from "@/hooks/api";
 import { toast } from "sonner";
 import { MapPin, Loader2, Navigation, CheckCircle2, Coins, ArrowLeft, CreditCard, Banknote, ShieldCheck, Smartphone, Plus, Edit2, MessageSquare, Tag, ChevronRight, ChevronDown, Trash2 } from "lucide-react";
 
@@ -35,7 +35,7 @@ function detectAreaFromText(text: string): string {
 }
 import { placeHomemadeOrder, submitSubscription } from "@/services/homemadeService";
 import { referralApi } from "@/services/api/referral.api";
-import { promotionsApi } from "@/services/api/promotions.api";
+import { promotionsApi, type Promotion } from "@/services/api/promotions.api";
 import { loadRazorpayScript } from "@/utils/razorpay";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -66,18 +66,13 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
     const router = useRouter();
     const idempotencyKeyRef = useRef<string>("");
 
-    const { state, clearCart } = useApp();
+    const { state, clearCart, removeFromCart } = useApp();
     const [pendingGateway, setPendingGateway] = useState("");
 
     const inFlight = useRef(false);
 
-    const { data: myOrdersData } = useMyOrders({ refetchInterval: 0 });
-    const hasPriorOrders = useMemo(() => {
-        if (myOrdersData?.data && myOrdersData.data.length > 0) return true;
-        if (user && (user as any).totalOrders > 0) return true;
-        return false;
-    }, [myOrdersData, user]);
-
+    const pendingKey = "tommalu_pending:" + scope;
+    const [finished,setFinished] = useState(false);
     const queryClient = useQueryClient();
 
     const [orderDetails, setOrderDetails] = useState<any>(null);
@@ -85,10 +80,14 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
     const [isLoading, setIsLoading] = useState(true);
 
     useEffect(() => {
-        const storedOrder = sessionStorage.getItem("checkoutOrderDetails");
+        const storedOrder = sessionStorage.getItem(pendingKey) || sessionStorage.getItem("checkoutOrderDetails");
         if (storedOrder) {
             try {
                 const parsed = JSON.parse(storedOrder);
+                if (parsed.pendingGateway && parsed.paymentOwner && parsed.paymentOwner !== scope) {
+                    setIsLoading(false);
+                    return;
+                }
                 parsed.checkoutKey ||= crypto.randomUUID();
                 idempotencyKeyRef.current = parsed.checkoutKey;
                 setPendingGateway(parsed.pendingGateway || "");
@@ -103,33 +102,52 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
             }
         }
         setIsLoading(false);
-    }, [router]);
+    }, [router, pendingKey, scope]);
     function saveCheckout(details: any) {
+        if (details.pendingGateway) {
+            details = {...details, paymentOwner:scope};
+            sessionStorage.setItem(pendingKey, JSON.stringify(details));
+        } else sessionStorage.removeItem(pendingKey);
         sessionStorage.setItem("checkoutOrderDetails", JSON.stringify(details));
         setOrderDetails(details);
+    }
+
+    function finishCheckout() {
+        setFinished(true);
+        sessionStorage.removeItem(pendingKey);
+        sessionStorage.removeItem("checkoutOrderDetails");
     }
 
     function showPriceChange(error: any) {
         const quote = error.response?.data?.quote;
         if (!quote) return;
         saveCheckout({ ...orderDetails, itemsTotal: quote.itemsTotal,
+            items: orderDetails.lines && quote.itemsTotal !== itemsTotal
+                ? orderDetails.items?.map((label:string) => label.split(" — ₹")[0]) : orderDetails.items,
             deliveryCharge: quote.deliveryCharge, totalPrice: quote.finalPrice });
-        if (!useTokens) setAppliedDiscount(quote.discountAmount);
+        if (useTokens) {
+            setUseTokens(false);
+            queryClient.invalidateQueries();
+            toast.info("Balance refreshed. Review your total and reselect tokens.");
+        } else setAppliedDiscount(quote.discountAmount);
     }
 
-    function completeMeal() {
-        if (orderDetails.cartSnapshot === JSON.stringify(state.cart)) clearCart();
+    function completeMeal(orderId?:string) {
+        if (orderDetails.cartSnapshot === JSON.stringify(state.cart)) {
+            if (Array.isArray(orderDetails.cartIds)) orderDetails.cartIds.forEach((id:string)=>removeFromCart(id));
+            else clearCart();
+        }
         toast.success("Order placed successfully!");
         queryClient.invalidateQueries({ queryKey: ordersKeys.my() });
-        sessionStorage.removeItem("checkoutOrderDetails");
-        router.replace("/customer/orders");
+        finishCheckout();
+        router.replace(!user && orderId ? "/orders/" + encodeURIComponent(orderId) : "/customer/orders");
     }
 
     const placeOrderMutation = useMutation({
         mutationFn: placeHomemadeOrder,
         onSuccess: (res: any) => {
             if (res?.success) {
-                completeMeal();
+                completeMeal(res.data?.orderId);
             } else {
                 toast.error(res?.message || "Failed to place order");
             }
@@ -137,7 +155,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
         onError: (error: any) => {
             showPriceChange(error);
             console.error("Order failed", error);
-            const msg = error.response?.data?.message || "Failed to place order";
+            const msg = error.response?.data?.error?.message || error.response?.data?.message || "Failed to place order";
             toast.error(msg);
         },
         onSettled: () => { setIsProcessingPayment(false); inFlight.current = false; },
@@ -156,7 +174,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
             if (res?.success) {
                 toast.success("Subscription request sent successfully!");
                 queryClient.invalidateQueries({ queryKey: ['homemade-food', 'subscriptions', 'my'] });
-                sessionStorage.removeItem("checkoutOrderDetails");
+                finishCheckout();
                 router.replace("/customer/subscriptions");
             } else {
                 toast.error(res?.message || "Failed to submit subscription");
@@ -164,14 +182,14 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
         },
         onError: (error: any) => {
             console.error("Subscription failed", error);
-            const msg = error.response?.data?.message || "Failed to place order";
+            const msg = error.response?.data?.error?.message || error.response?.data?.message || "Failed to place order";
             toast.error(msg);
         }
     });
 
     const [paymentMethod, setPaymentMethod] = useState<"online" | "cod">("online");
     const [isProcessingPayment, setIsProcessingPayment] = useState(false);
-    const isSubmitting = placeOrderMutation.isPending || submitSubscriptionMutation.isPending || isProcessingPayment;
+    const isSubmitting = finished || placeOrderMutation.isPending || submitSubscriptionMutation.isPending || isProcessingPayment;
 
     // Form States
     const [name, setName] = useState("");
@@ -451,14 +469,42 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
         ? Number(orderDetails?.totalPrice || 0)
         : Number(orderDetails?.itemsTotal || (orderDetails?.totalPrice && orderDetails?.deliveryCharge ? orderDetails.totalPrice - orderDetails.deliveryCharge : orderDetails?.totalPrice) || 0);
 
+    const slot = orderDetails?.slot?.toLowerCase();
+    const [closed, setClosed] = useState("");
+    useEffect(() => {
+        if (isSubscription || !slot || pendingGateway || finished) return;
+        let active = true;
+        const refresh = async () => {
+            try {
+                const {data} = await apiClient.get("/homemade/today");
+                const current = data?.data?.slots?.[slot];
+                if (!active || !current) return;
+                setClosed(current.isOpen === false
+                    ? (data.data.isServiceOff ? "Service paused" : orderDetails.slot + " orders closed") : "");
+                if (Number.isFinite(current.deliveryCharge)) {
+                    setOrderDetails((prev:any) => prev.deliveryCharge === current.deliveryCharge
+                        ? prev : {...prev, deliveryCharge: current.deliveryCharge});
+                }
+            } catch { /* Submit still checks availability and prices on the server. */ }
+        };
+        refresh();
+        const timer = window.setInterval(refresh, 60000);
+        window.addEventListener("focus",refresh);
+        return () => {
+            active = false;
+            clearInterval(timer);
+            window.removeEventListener("focus",refresh);
+        };
+    }, [isSubscription, slot, orderDetails?.slot, pendingGateway, finished]);
+
     // Dynamic Delivery Fee in IST:
     // Lunch after 1:00 PM (13:00) -> ₹30
     // Dinner after 9:00 PM (21:00) -> ₹30
     const deliveryCharge = useMemo(() => {
         if (isSubscription) return 0;
         if (orderDetails?.deliveryCharge !== undefined) return Number(orderDetails.deliveryCharge);
-        const istDate = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
-        const totalMinutes = istDate.getHours() * 60 + istDate.getMinutes();
+        const istDate = new Date(Date.now() + 19800000);
+        const totalMinutes = istDate.getUTCHours() * 60 + istDate.getUTCMinutes();
         if (orderDetails?.slot === 'Lunch') {
             return totalMinutes >= 13 * 60 ? 30 : 0;
         } else if (orderDetails?.slot === 'Dinner') {
@@ -471,6 +517,22 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
     const maxTokenDiscount = Math.max(0, orderSubtotalWithDelivery - appliedDiscount);
     const tokenDiscount = useTokens ? Math.min(availableTokens / 10, maxTokenDiscount) : 0;
     const finalAmountToPay = Math.max(0, orderSubtotalWithDelivery - appliedDiscount - tokenDiscount);
+
+    const [offers, setOffers] = useState<Promotion[]>([]);
+    const [offersMessage,setOffersMessage] = useState("");
+    useEffect(() => {
+        if (!isOffersModalOpen || isSubscription) return;
+        let active = true;
+        setOffers([]);
+        setOffersMessage("Loading offers…");
+        promotionsApi.getActivePromotions().then(result => {
+            if (!active) return;
+            const list = (result.data || []).filter(p => p.type !== 'buy_one_get_one');
+            setOffers(list);
+            setOffersMessage(list.length ? "" : "No active offers right now.");
+        }).catch(() => { if (active) setOffersMessage("Could not load offers. Enter a code above."); });
+        return () => { active = false; };
+    }, [isOffersModalOpen,isSubscription]);
 
     if (!isLoading && !orderDetails) {
         return <main className="mx-auto max-w-md px-5 py-16 text-center">
@@ -491,11 +553,6 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
     const handleApplySpecificCoupon = async (codeToApply: string) => {
         if (!codeToApply) return;
         const normalized = codeToApply.trim().toUpperCase();
-
-        if (normalized === "FIRST20" && hasPriorOrders) {
-            toast.error("FIRST20 coupon is valid only on your first order");
-            return;
-        }
 
         if (normalized === "THALI30" && Number(orderDetails?.quantity || 1) < 3) {
             toast.error("THALI30 requires at least 3 thalis in order");
@@ -518,10 +575,10 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
             } else {
                 const res = await promotionsApi.validatePromotion({
                     code: normalized,
-                    orderAmount: itemsTotal,
+                    orderAmount: itemsTotal, quantity: orderDetails.quantity, slot: orderDetails.slot,
                     phone: phone.trim()
                 });
-                if (res.valid && res.data) {
+                if (res.valid && res.data && Number.isFinite(res.data.discount) && res.data.discount > 0) {
                     setCouponCode(normalized);
                     setAppliedDiscount(res.data.discount);
                     setUseTokens(false);
@@ -545,42 +602,16 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
         toast.info("Coupon removed");
     };
 
-    const availableOffersList = [
-        {
-            code: "FIRST20",
-            title: "First Order Special - Flat ₹20 OFF",
-            desc: "Welcome to Tommalu! Flat ₹20 OFF on your first delicious homemade order.",
-            badge: "Flat ₹20 OFF",
-            isEligible: itemsTotal >= 90 && !hasPriorOrders,
-            ineligibleHint: hasPriorOrders
-                ? "Valid only for new customers on their first order"
-                : `Add items worth ₹${Math.max(0, 90 - itemsTotal)} more to unlock`,
-        },
-        {
-            code: "THALI30",
-            title: "Save ₹30 on 3 or more Thalis",
-            desc: "Order 3 or more thalis and get flat ₹30 discount instantly!",
-            badge: "Flat ₹30 OFF",
-            isEligible: (orderDetails?.quantity || 1) >= 3,
-            ineligibleHint: `Add ${Math.max(1, 3 - (orderDetails?.quantity || 1))} more thali to unlock`,
-        },
-        {
-            code: "TOMMALU20",
-            title: "Flat ₹20 OFF",
-            desc: "Save ₹20 on all orders above ₹200.",
-            badge: "Flat ₹20 OFF",
-            isEligible: itemsTotal >= 200,
-            ineligibleHint: `Add items worth ₹${Math.max(0, 200 - itemsTotal)} more to unlock`,
-        },
-        {
-            code: "FEAST50",
-            title: "Family Feast ₹50 OFF",
-            desc: "Flat ₹50 OFF on orders with 4+ thalis or above ₹390.",
-            badge: "Flat ₹50 OFF",
-            isEligible: (orderDetails?.quantity || 1) >= 4 || itemsTotal >= 390,
-            ineligibleHint: `Add items worth ₹${Math.max(0, 390 - itemsTotal)} more to unlock`,
-        },
-    ];
+    const availableOffersList = offers.map(offer => {
+        const missing = (offer.minOrderAmount || 0) - itemsTotal;
+        const hint = offer.code === "THALI30" && orderDetails.quantity < 3 ? "Requires 3 thalis"
+            : missing > 0 ? "Add ₹" + Number(missing.toFixed(2)) + " more to unlock"
+            : offer.type === "free_delivery" && !deliveryCharge ? "Delivery is already free" : "";
+        return {code:offer.code, title:offer.name, isEligible:!hint, ineligibleHint:hint,
+            desc: [offer.description, offer.targetUsers === "new_users" || offer.code === "FIRST20"
+                ? "First order only" : offer.targetUsers === "existing_users" ? "Returning customers" : ""]
+                .filter(Boolean).join(" · ")};
+    });
 
     const handleDetectLocation = () => {
         if (!navigator.geolocation) {
@@ -626,13 +657,13 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                 onClick={() => recoverPayment(pendingGateway)}>Check payment and finish order</button>
             <button className="underline p-3" disabled={isSubmitting} onClick={async () => {
                 if (!window.confirm("Only continue if payment was cancelled and no money was debited.")) return;
-                if (isSubscription) {
+                {
                     setIsProcessingPayment(true);
                     try {
-                        const result = await apiClient.post("/subscriptions/request", {
+                        const result = await apiClient.post(isSubscription ? "/subscriptions/request" : "/homemade/order", {
                             idempotencyKey:idempotencyKeyRef.current, razorpayOrderId:pendingGateway, cancelUnpaid:true
                         });
-                        if (!result.data.cancelled) { recoverPayment(pendingGateway); return; }
+                        if (result.data.cancelled !== true) { recoverPayment(pendingGateway); return; }
                     } catch {
                         toast.error("Check your payment before starting another checkout.");
                         return;
@@ -647,6 +678,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
     }
 
     const handleConfirm = async () => {
+        if (closed || isSubmitting || isApplyingCoupon) return;
         const effectiveArea = area || detectAreaFromText(address) || "Nims";
         const cleanName = (name || "").trim();
         const cleanPhone = (phone || "").trim();
@@ -663,6 +695,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
         }
 
         if (!/^\d{10}$/.test(cleanPhone)) {
+            setEditing(true);
             toast.error("Please enter a valid 10-digit mobile number");
             document.getElementById("phone")?.focus();
             return;
@@ -733,10 +766,10 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                 }
                 if (rzpOrder?.completed) {
                     if (isSubscription) {
-                        sessionStorage.removeItem("checkoutOrderDetails");
+                        finishCheckout();
                         queryClient.invalidateQueries({ queryKey: ['homemade-food','subscriptions','my'] });
                         router.replace("/customer/subscriptions");
-                    } else completeMeal();
+                    } else completeMeal(rzpOrder.data?.orderId);
                     return;
                 }
                 if (!rzpOrder || !rzpOrder.order_id) {
@@ -744,6 +777,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                 }
 
                 // STEP 2: Open Razorpay modal with order_id
+                let handled = false;
                 const options = {
                     key: razorpayKey,
                     amount: rzpOrder.amount,
@@ -802,12 +836,15 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                         },
                     },
                     handler: function () {
+                        if (handled) return;
+                        handled = true;
                         // The server checks the saved gateway order and captured amount.
                         setPendingGateway(rzpOrder.order_id);
                         recoverPayment(rzpOrder.order_id);
                     },
                     modal: {
                         ondismiss: function () {
+                            if (handled) return;
                             toast.info("Payment window closed. Check payment status before retrying.");
                             setPendingGateway(rzpOrder.order_id);
                             inFlight.current = false;
@@ -825,8 +862,6 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                         response.error?.reason ||
                         "Payment processing failed";
                     toast.error(`Payment failed: ${errMsg}`);
-                    inFlight.current = false;
-                    setIsProcessingPayment(false);
                 });
 
                 saveCheckout({ ...orderDetails, pendingGateway: rzpOrder.order_id });
@@ -835,7 +870,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
             } catch (err: any) {
                 showPriceChange(err);
                 console.error("Failed to start payment:", err);
-                const errMsg = err.response?.data?.message || err.message || "Failed to start payment";
+                const errMsg = err.response?.data?.error?.message || err.response?.data?.message || err.message || "Failed to start payment";
                 toast.error(errMsg);
                 inFlight.current = false;
                 setIsProcessingPayment(false);
@@ -989,7 +1024,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                                         <label className="min-w-0">Mobile number
                                             <input id="phone" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} required
                                                 value={phone} className={field} placeholder="10-digit mobile number"
-                                                onChange={e => {setPhone(e.target.value); updateAndSaveProfile({phone:e.target.value});}} />
+                                                onChange={e => {if (!isSubscription && appliedDiscount) handleRemoveDiscount(); setPhone(e.target.value); updateAndSaveProfile({phone:e.target.value});}} />
                                         </label>
                                         <label className="min-w-0 sm:col-span-2">Area or campus
                                             <select className={field} id="area" value={area || "Nims"} onChange={e => {
@@ -1081,9 +1116,9 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                                     <p className="text-xs font-semibold text-stone-600">{online ? "Pay online" : finalAmountToPay ? "On delivery" : "Total"}</p>
                                     <strong className="text-xl tabular-nums">{money(finalAmountToPay)}</strong>
                                 </div>
-                                <button type="button" disabled={isSubmitting} onClick={handleConfirm}
+                                <button type="button" disabled={!!closed || isSubmitting || isApplyingCoupon} onClick={handleConfirm}
                                     className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#c94208] px-3 py-2 font-bold text-white hover:bg-orange-800 disabled:opacity-60">
-                                    {isSubmitting ? <><Loader2 size={17} className="animate-spin" /> Processing…</>
+                                    {closed ? closed : isSubmitting ? <><Loader2 size={17} className="animate-spin" /> Processing…</>
                                         : <>{action}<span className="hidden lg:inline">· {money(finalAmountToPay)}</span><ChevronRight size={18} /></>}
                                 </button>
                             </div>
@@ -1125,6 +1160,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                                     setIsOffersModalOpen(false);
                                 }}>Redeem</button>
                         </div>
+                        {!isSubscription && offersMessage && <p role="status">{offersMessage}</p>}
                         {!isSubscription && availableOffersList.map(offer => (
                             <div key={offer.code} className="flex items-start justify-between gap-2 border-t border-stone-100 pt-3">
                                 <div className="min-w-0 text-sm">
