@@ -1,6 +1,6 @@
 "use client";
 
-import { mealLine } from "@/lib/meal-lines";
+import { mealLine, mealGroup } from "@/lib/meal-lines";
 import React, { useEffect } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
@@ -33,30 +33,29 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
 
     if (!isOpen) return null;
 
-    const handleCheckout = () => {
-        if (state.cart.length === 0) return;
-
-        let lines;
+    const slots = new Set(state.cart.map(item => {
+        try { return mealLine(item).slot; } catch { return ''; }
+    }));
+    const split = slots.size > 1 && !slots.has('');
+    const handleCheckout = (selected?: string) => {
+        let group;
         try {
-            lines = state.cart.map(mealLine);
+            group = mealGroup(state.cart, selected);
         } catch {
             toast.error("Please remove outdated meals and add them again.");
             return;
         }
+        const { rows, lines, count, total } = group;
         const { slot, thaliType } = lines[0];
-        if (lines.some(line => line.slot !== slot)) {
-            toast.error("Please order lunch and dinner separately.");
-            return;
-        }
         const orderDetails = {
-            date: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
-            slot, thaliType, lines, cartSnapshot: JSON.stringify(state.cart),
-            thaliName: lines.length === 1 ? state.cart[0].name : "Thali Order",
-            quantity: cartCount,
+            date: new Date().toLocaleDateString("en-US", { timeZone: "Asia/Kolkata", month: "short", day: "numeric", year: "numeric" }),
+            slot, thaliType, lines, cartIds: rows.map(row => row.id), cartSnapshot: JSON.stringify(state.cart),
+            thaliName: lines.length === 1 ? rows[0].name : "Thali Order",
+            quantity: count,
             extraRotiCount: lines.reduce((sum, line) => sum + line.extraRotiCount, 0),
-            itemsTotal: cartTotal,
-            totalPrice: cartTotal,
-            items: state.cart.map(i => i.name + " × " + i.quantity + " — ₹" + i.price * i.quantity),
+            itemsTotal: total,
+            totalPrice: total,
+            items: rows.map(i => i.name + " × " + i.quantity + " — ₹" + i.price * i.quantity),
             isSubscription: false
         };
 
@@ -169,7 +168,7 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                                     <div className="flex items-center gap-2 shrink-0">
                                         <div className="flex items-center gap-1.5 bg-stone-100 rounded-lg p-0.5 border border-stone-200">
                                             <button
-                                                type="button"
+                                                aria-label={"Decrease " + item.name} type="button"
                                                 onClick={() => {
                                                     if (item.quantity > 1) {
                                                         updateCartQuantity(item.id, item.quantity - 1);
@@ -185,7 +184,7 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                                                 {item.quantity}
                                             </span>
                                             <button
-                                                type="button"
+                                                aria-label={"Increase " + item.name} type="button"
                                                 onClick={() => updateCartQuantity(item.id, item.quantity + 1)}
                                                 className="w-6 h-6 flex items-center justify-center hover:bg-white rounded transition-colors text-stone-600 cursor-pointer"
                                             >
@@ -229,13 +228,15 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
                             </div>
                         </div>
 
-                        <Button
-                            onClick={handleCheckout}
+                        {split && <p className="text-sm">Lunch and dinner are delivered separately. Choose one to check out.</p>}
+                        {(split ? ["Lunch","Dinner"] : [""]).map(selected => <Button
+                            key={selected || 'all'}
+                            onClick={() => handleCheckout(selected || undefined)}
                             className="w-full bg-orange-600 hover:bg-orange-700 text-white font-bold py-6 text-base rounded-xl shadow-lg shadow-orange-600/25 flex items-center justify-center gap-2 cursor-pointer"
                         >
-                            <span>Proceed to Checkout</span>
+                            <span>{selected ? selected + ' checkout · ₹' + mealGroup(state.cart,selected).total : 'Proceed to Checkout'}</span>
                             <ArrowRight className="w-4 h-4" />
-                        </Button>
+                        </Button>)}
 
                         <p className="text-[11px] text-center text-stone-400 font-medium">
                             Fresh homemade food • Desi ghee preparation

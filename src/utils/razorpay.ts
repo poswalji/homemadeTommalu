@@ -2,38 +2,31 @@
  * Razorpay Standard Web Checkout Script Loader & Helpers
  */
 
+let loading: Promise<boolean> | undefined;
+
 export const loadRazorpayScript = (): Promise<boolean> => {
-  return new Promise((resolve) => {
-    if (typeof window === 'undefined') {
-      resolve(false);
-      return;
-    }
-
-    // Already loaded
-    if ((window as any).Razorpay) {
-      resolve(true);
-      return;
-    }
-
-    const existingScript = document.getElementById('razorpay-checkout-script');
-    if (existingScript) {
-      existingScript.addEventListener('load', () => resolve(true));
-      existingScript.addEventListener('error', () => resolve(false));
-      return;
-    }
-
+  if (typeof window === 'undefined') return Promise.resolve(false);
+  if (typeof (window as any).Razorpay === 'function') return Promise.resolve(true);
+  if (loading) return loading;
+  loading = new Promise<boolean>(resolve => {
+    const id = 'razorpay-checkout-script';
+    document.getElementById(id)?.remove();
     const script = document.createElement('script');
-    script.id = 'razorpay-checkout-script';
+    const timer = setTimeout(() => finish(false), 15000);
+    function finish(ok: boolean) {
+      clearTimeout(timer);
+      script.onload = script.onerror = null;
+      if (!ok) script.remove();
+      resolve(ok);
+    }
+    script.id = id;
     script.src = 'https://checkout.razorpay.com/v1/checkout.js';
     script.async = true;
-    script.onload = () => resolve(true);
-    script.onerror = () => {
-      console.error('Failed to load Razorpay Checkout script');
-      resolve(false);
-    };
-
+    script.onload = () => finish(typeof (window as any).Razorpay === 'function');
+    script.onerror = () => finish(false);
     document.body.appendChild(script);
-  });
+  }).finally(() => { loading = undefined; });
+  return loading;
 };
 
 export interface RazorpaySuccessResponse {

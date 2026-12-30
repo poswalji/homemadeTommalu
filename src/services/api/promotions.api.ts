@@ -29,6 +29,8 @@ export interface Promotion {
 }
 
 export interface ValidatePromotionData {
+  quantity?: number;
+  slot?: string;
   code: string;
   orderAmount: number;
   storeId?: string;

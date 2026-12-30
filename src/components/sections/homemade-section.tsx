@@ -7,7 +7,6 @@ import Image from "next/image";
 import { Check, ChevronDown, MessageSquare, Minus, Moon, Plus, Share2, ShoppingCart, Sun } from "lucide-react";
 import { useHomemade } from "@/context/homemade-context";
 import { useApp } from "@/context/app-context";
-import { useAuthMe } from "@/hooks/api";
 import { useRouter, useSearchParams } from "next/navigation";
 import { format } from "date-fns";
 import { generateMenuShareText } from "@/utils/menuShare";
@@ -33,7 +32,6 @@ export function HomemadeSection() {
     const router = useRouter();
     const { state, selectedSlot, setSelectedSlot, loading, refreshMenu } = useHomemade();
     const { addToCart } = useApp();
-    const { data: authData } = useAuthMe();
 
     const lunchDeliveryFee = state.lunchDeliveryCharge ?? 0;
     const dinnerDeliveryFee = state.dinnerDeliveryCharge ?? 0;
@@ -144,15 +142,11 @@ export function HomemadeSection() {
     const currentThali = available.find(t => t.id === selectedThaliId) ?? available[0] ?? thaliOptions[0];
     const currentCfg = thaliConfig[currentThali.id] || { quantity: 1, extraRoti: 0 };
 
-    const currentItemsTotal = (currentThali.price * currentCfg.quantity) + ((state.extraRotiPrice || 10) * currentCfg.extraRoti);
+    const currentItemsTotal = (currentThali.price * currentCfg.quantity) + ((state.extraRotiPrice ?? 10) * currentCfg.extraRoti);
     const currentTotalWithDelivery = currentItemsTotal + selectedSlotDeliveryFee;
 
     // Direct checkout
     const handleCustomizedOrderNow = (thali: typeof currentThali, qty: number, extraRoti: number, instructions?: string) => {
-        if (!authData?.user) {
-            router.push(`/login?redirect=/homemade`);
-            return;
-        }
 
         if (!isSlotOpen) {
             toast.error(`${selectedSlot} slot is currently closed`);
@@ -164,7 +158,7 @@ export function HomemadeSection() {
             return;
         }
 
-        const totalItemsAmount = (thali.price * qty) + ((state.extraRotiPrice || 10) * extraRoti);
+        const totalItemsAmount = (thali.price * qty) + ((state.extraRotiPrice ?? 10) * extraRoti);
         const finalTotalPrice = totalItemsAmount + selectedSlotDeliveryFee;
 
         // Keep local state in sync
@@ -200,7 +194,7 @@ export function HomemadeSection() {
 
     // Cart keeps extra rotis on the first plate only.
     const handleCustomizedAddToCart = (thali: typeof currentThali, qty: number, extraRoti: number) => {
-        const extraRotiPriceUnit = state.extraRotiPrice || 10;
+        const extraRotiPriceUnit = state.extraRotiPrice ?? 10;
         // Keep local state in sync
         setThaliConfig(prev => ({
             ...prev,
@@ -218,7 +212,7 @@ export function HomemadeSection() {
             });
         }
 
-        toast.success(`Added ${qty > 1 ? `${qty}x ` : ""}${thali.name}${extraRoti ? ` (+${extraRoti} Extra Roti)` : ""} to cart!`);
+        toast.success(`Added ${qty > 1 ? `${qty}x ` : ""}${thali.name}${extraRoti ? ` (+${extraRoti} Extra Roti)` : ""} to cart!`, {position:"bottom-center",duration:1800});
     };
 
     // Sunday specific state
@@ -255,10 +249,6 @@ export function HomemadeSection() {
     const sundayTotalWithDelivery = sundayItemsTotal + selectedSlotDeliveryFee;
 
     const handleSundayOrderNow = () => {
-        if (!authData?.user) {
-            router.push(`/login?redirect=/homemade`);
-            return;
-        }
         if (!isSlotOpen) {
             toast.error(`${selectedSlot} slot is currently closed`);
             return;
@@ -299,7 +289,7 @@ export function HomemadeSection() {
                 image: activeSundayImage
             });
         }
-        toast.success(`Added ${sundayQty > 1 ? `${sundayQty}x ` : ""}${activeSundayName} to cart!`);
+        toast.success(`Added ${sundayQty > 1 ? `${sundayQty}x ` : ""}${activeSundayName} to cart!`, {position:"bottom-center",duration:1800});
     };
 
     const formattedDate = state.menuDate ? format(new Date(state.menuDate.slice(0,10)+'T12:00:00'), 'EEEE, d MMM') : "Today";
@@ -427,7 +417,7 @@ export function HomemadeSection() {
                                         </div>
                                         {!sunday && (
                                             <div className="flex items-center justify-between gap-2">
-                                                <span className="font-semibold">Extra roti <span className="text-sm font-medium text-stone-600">+₹{state.extraRotiPrice || 10} each</span></span>
+                                                <span className="font-semibold">Extra roti <span className="text-sm font-medium text-stone-600">+₹{state.extraRotiPrice ?? 10} each</span></span>
                                                 <Stepper label="extra roti" min={0} count={currentCfg.extraRoti}
                                                     change={delta => updateThaliExtraRoti(currentThali.id, delta)} />
                                             </div>
