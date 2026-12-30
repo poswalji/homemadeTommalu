@@ -1,4 +1,5 @@
 "use client";
+import { orderReference } from "@/lib/order-reference";
 
 import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -227,7 +228,7 @@ export function DisputeManager() {
                                                 </div>
                                                 <p className="text-sm text-gray-700 mb-2">{dispute.description}</p>
                                                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 mb-2">
-                                                    <span>#{dispute.orderId?.slice(-8) || 'N/A'}</span>
+                                                    <span>#{orderReference(dispute.orderId)}</span>
                                                     <span>{new Date(dispute.createdAt).toLocaleDateString()}</span>
                                                     <span>{dispute.type.replace('_', ' ')}</span>
                                                 </div>

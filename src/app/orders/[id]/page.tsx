@@ -1,4 +1,5 @@
 'use client';
+import { orderReference } from "@/lib/order-reference";
 
 import { useParams } from 'next/navigation';
 import { useOrderPublic } from '@/hooks/api';
@@ -147,7 +148,7 @@ export default function PublicOrderTrackingPage() {
           <div className="flex items-center justify-between mb-6">
             <div>
               <p className="text-sm text-gray-600 mb-1">Order ID</p>
-              <p className="text-xl font-semibold">#{order.id?.slice(0, 8)}</p>
+              <p className="text-xl font-semibold">#{orderReference(order)}</p>
             </div>
             <Badge className={getStatusColor(order.status)}>
               <span className="flex items-center gap-2">

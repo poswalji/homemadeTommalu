@@ -1,4 +1,5 @@
 'use client';
+import { orderReference } from "@/lib/order-reference";
 
 import React, { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -178,7 +179,7 @@ export default function DisputeDetailPage() {
   const fullPhone = cleanPhone?.length === 10 ? `91${cleanPhone}` : cleanPhone;
   const whatsappUrl = customerPhone
     ? `https://wa.me/${fullPhone}?text=${encodeURIComponent(
-        `Hello ${customerName || 'Customer'}, this is Tommalu Support regarding your dispute #${disputeId.slice(-6)} on order #${orderRawId.slice(-6)}. We are here to help resolve your issue.`
+        `Hello ${customerName || 'Customer'}, this is Tommalu Support regarding your dispute #${disputeId.slice(-6)} on order #${orderReference(orderRawId)}. We are here to help resolve your issue.`
       )}`
     : '#';
 
@@ -349,7 +350,7 @@ export default function DisputeDetailPage() {
             <div>
               <div className="flex items-center gap-2">
                 <span className="font-mono font-bold text-stone-900 text-sm">
-                  #{orderRawId ? orderRawId.slice(-8) : 'N/A'}
+                  #{orderReference(orderRawId)}
                 </span>
                 {orderRawId && (
                   <button
