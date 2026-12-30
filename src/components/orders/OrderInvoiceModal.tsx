@@ -1,4 +1,5 @@
 'use client';
+import { orderReference } from "@/lib/order-reference";
 
 import { discountRows } from '@/components/admin/DiscountBreakdown';
 import React, { useState } from 'react';
@@ -96,10 +97,19 @@ export function OrderInvoiceModal({
   const [printFormat, setPrintFormat] = useState<'thermal' | 'a4'>('thermal');
   const [copied, setCopied] = useState(false);
 
+  React.useEffect(() => {
+    if (!isOpen || !order) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', closeOnEscape);
+    return () => document.removeEventListener('keydown', closeOnEscape);
+  }, [isOpen, order, onClose]);
+
   if (!isOpen || !order) return null;
 
   // Normalized order data
-  const orderNumber = order.orderNumber || (order.id ? order.id.slice(0, 8).toUpperCase() : (order._id ? order._id.slice(0, 8).toUpperCase() : 'ORD-TEMP'));
+  const orderNumber = orderReference(order);
   const orderDate = order.createdAt || order.orderTime || new Date().toISOString();
   const formattedDate = new Date(orderDate).toLocaleString('en-IN', {
     day: 'numeric',
@@ -405,6 +415,7 @@ export function OrderInvoiceModal({
 
             {/* Close button */}
             <Button
+              aria-label="Close receipt"
               onClick={onClose}
               size="sm"
               variant="ghost"

@@ -12,7 +12,7 @@ import { Card } from '@/components/ui/card';
 import { Alert } from '@/components/ui/alert';
 import { Spinner } from '@/components/ui/spinner';
 import { handleApiError } from '@/lib/axios';
-import { getDashboardRoute } from '@/lib/auth-utils';
+import { loginDestination } from '@/lib/auth-utils';
 import { Eye, EyeOff, Mail, Lock } from 'lucide-react';
 
 export default function LoginPage() {
@@ -38,14 +38,7 @@ export default function LoginPage() {
             rememberMe,
          });
          if (result.success && result.user) {
-            const returnUrl = searchParams?.get('returnUrl');
-            if (returnUrl) {
-               router.push(returnUrl);
-            } else {
-               const userRole = result.user.role;
-               const dashboardRoute = getDashboardRoute(userRole);
-               router.push(dashboardRoute);
-            }
+            router.replace(loginDestination(result.user.role, searchParams?.get('returnUrl') ?? null));
          } else {
             setError('Login failed. Please check your credentials.');
          }
@@ -77,14 +70,7 @@ export default function LoginPage() {
             token: tokenResponse.access_token,
          });
          if (result.success && result.user) {
-            const returnUrl = searchParams?.get('returnUrl');
-            if (returnUrl) {
-               router.push(returnUrl);
-            } else {
-               const userRole = result.user.role;
-               const dashboardRoute = getDashboardRoute(userRole);
-               router.push(dashboardRoute);
-            }
+            router.replace(loginDestination(result.user.role, searchParams?.get('returnUrl') ?? null));
          } else {
             setError('Google login failed. Please try again.');
          }
