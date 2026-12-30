@@ -4,7 +4,7 @@ import React, { createContext, useContext, useEffect, useState, ReactNode, SetSt
 import { useAuthMe } from '@/hooks/api/use-auth';
 import { cookieService } from '@/utills/cookies';
 import type { User } from '@/services/api/auth.api';
-import { getDashboardRoute } from '@/lib/auth-utils';
+import { getDashboardRoute, loginDestination } from '@/lib/auth-utils';
 import { useRouter, usePathname } from 'next/navigation';
 import { getGuestCart, saveGuestCart } from '@/lib/cart-storage';
 import { cartApi } from '@/services/api/cart.api';
@@ -80,8 +80,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (isInitialized && user && (pathname === '/login' || pathname === '/register' || pathname === '/verify-email')) {
       // Only redirect if email is verified
       if (user.emailVerified !== false) {
-        const dashboardRoute = getDashboardRoute(user.role);
-        router.push(dashboardRoute);
+        const destination = pathname === '/login'
+          ? loginDestination(user.role, new URLSearchParams(window.location.search).get('returnUrl'))
+          : getDashboardRoute(user.role);
+        router.replace(destination);
       }
     }
   }, [user, pathname, isInitialized, router]);

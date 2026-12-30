@@ -1,4 +1,5 @@
 'use client';
+import { orderReference } from "@/lib/order-reference";
 
 import { useState } from 'react';
 import Link from 'next/link';
@@ -24,11 +25,11 @@ export default function CustomerOrdersPage() {
 
   const orders = [...(data?.data || [])].sort((a, b) =>
     Number(active(b)) - Number(active(a)) || Date.parse(b.createdAt) - Date.parse(a.createdAt));
-  const query = searchTerm.trim().toLowerCase();
+  const query = searchTerm.trim().replace(/^(?:order\s*)?#\s*/i, '').toLowerCase();
   const results = orders.filter(order => {
     if (filter === 'Active' && !active(order)) return false;
     if (filter === 'Past' && active(order)) return false;
-    return [order.id, order.storeName, order.status, order.metadata?.mealType,
+    return [orderReference(order), order.id, order._id, order.storeName, order.status, order.metadata?.mealType,
       statusKey(order.status) === 'outfordelivery' ? 'out for delivery' : '',
       ...(order.items || []).map(item => item.itemName || item.name)].join(' ').toLowerCase().includes(query);
   });
@@ -87,7 +88,7 @@ export default function CustomerOrdersPage() {
             </div>
             <details className="group border-t border-stone-100 text-sm text-stone-600">
               <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between">
-                Order #{id.slice(-6).toUpperCase()}<ChevronDown size={16} className="group-open:rotate-180" />
+                Order #{orderReference(order)}<ChevronDown size={16} className="group-open:rotate-180" />
               </summary>
               <div className="space-y-2 pb-3 wrap-anywhere">
                 <p>{order.storeName} · {new Date(order.createdAt).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'})}</p>
@@ -115,7 +116,7 @@ export default function CustomerOrdersPage() {
       <Dialog open={!!selectedOrder} onOpenChange={open => { if (!open) setSelectedOrder(null); }}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto rounded-2xl">
           <DialogTitle>Cancel order?</DialogTitle>
-          <DialogDescription>Cancel order #{selectedOrder?.slice(-6).toUpperCase()}?</DialogDescription>
+          <DialogDescription>Cancel order #{selectedOrder && orderReference(orders.find(row => (row.id || row._id) === selectedOrder) || { id: selectedOrder })}?</DialogDescription>
           <textarea aria-label="Reason for cancellation" placeholder="Reason (optional)" className="w-full rounded-xl border p-3"
             value={cancellationReason} onChange={e => setCancellationReason(e.target.value)} />
           <button className={action + ' bg-stone-100'} disabled={cancelOrder.isPending} onClick={() => setSelectedOrder(null)}>Keep order</button>

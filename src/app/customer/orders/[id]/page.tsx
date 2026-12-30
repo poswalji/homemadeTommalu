@@ -1,4 +1,5 @@
 'use client';
+import { orderReference } from "@/lib/order-reference";
 
 import { useParams } from 'next/navigation';
 import { OrderReviewAction } from '@/components/reviews/order-review-modal';
@@ -144,7 +145,7 @@ export default function CustomerOrderDetailPage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-2 gap-4">
           <div className="flex items-center gap-3">
             <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">
-              Order #{order.id?.slice(0, 8)}
+              Order #{orderReference(order)}
             </h1>
             {isHomemade && (
               <Badge variant="outline" className="border-orange-500 text-orange-600 bg-orange-50 gap-1 px-2 py-0.5">

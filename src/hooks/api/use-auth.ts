@@ -65,11 +65,7 @@ export const useLogin = () => {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: async (data: LoginData) => {
-      const result = await authApi.login(data);
-      console.log('Login result:', result);
-      return result;
-    },
+    mutationFn: (data: LoginData) => authApi.login(data),
     onSuccess: (data) => {
       if (data.success && data.user) {
         queryClient.setQueryData(authKeys.me(), { success: true, user: data.user });

@@ -9,7 +9,6 @@ export function getDashboardRoute(role: UserRole): string {
     case 'admin':
       return '/admin';
     case 'customer':
-      // No dedicated /customer route; send customers to main browsing page
       return '/customer';
     default:
       return '/';
@@ -55,3 +54,14 @@ export function useRoleBasedRedirect(role: UserRole | undefined) {
   return { redirectToDashboard };
 }
 
+
+// Use the same destination for fresh sign-ins and restored sessions.
+export function loginDestination(role: UserRole, returnUrl: string | null) {
+  if (returnUrl?.startsWith('/') && !returnUrl.startsWith('//') && !/[\\\x00-\x1f]/.test(returnUrl)) {
+    const dest = new URL(returnUrl, 'https://tommalu.com');
+    if (!dest.pathname.startsWith('//') && !/^\/(login|register|verify-email)\/?$/.test(dest.pathname)) {
+      return dest.pathname + dest.search + dest.hash;
+    }
+  }
+  return getDashboardRoute(role);
+}

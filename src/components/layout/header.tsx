@@ -305,7 +305,7 @@ export function Header() {
                      })}
                   </nav>
 
-                  <div className='p-4 border-t border-gray-200 bg-white mt-auto'>
+                  {isAuthenticated && <div className='p-4 border-t border-gray-200 bg-white mt-auto'>
                      <Button
                         variant='ghost'
                         className='w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50'
@@ -326,7 +326,7 @@ export function Header() {
                            </>
                         )}
                      </Button>
-                  </div>
+                  </div>}
                </aside>
             )
          }
