@@ -1,5 +1,6 @@
 "use client";
 
+import { useAuth } from "@/providers/auth-provider";
 import { useState } from "react";
 import { ArrowRight, CalendarDays, ChevronDown, Plus, Utensils } from "lucide-react";
 import Link from "next/link";
@@ -13,6 +14,7 @@ import { Dialog, DialogContent, DialogTitle, DialogDescription } from "@/compone
 type Plan = Subscription & {
   paymentStatus?: string;
   renewedBy?: string;
+  todayDeliveries?: {dateString:string; slot:string; status:string; deliveredAt?:string}[];
   pausedDaysUsed?: number;
   pauseRequests?: { date: string; status: string }[];
 };
@@ -22,11 +24,17 @@ const primary = button + " bg-[#c94208] text-white hover:bg-orange-800";
 const input = "mt-1.5 min-h-12 w-full min-w-0 rounded-xl border border-stone-300 bg-white px-3 text-base font-normal";
 const dateText = (value: string) => value ? new Date(value.slice(0,10) + 'T12:00:00').toLocaleDateString('en-IN', {day:'numeric',month:'short',year:'numeric'}) : 'To be confirmed';
 const slot = (type: string) => type === 'both' ? 'Lunch + Dinner' : type === 'lunch' ? 'Lunch' : 'Dinner';
-const pending = (plan: Plan) => (plan.pauseRequests || []).filter(p => p.status === 'pending').length;
+const deliveryLabels: Record<string,string> = {
+  scheduled:'Scheduled', pending:'Pending', assigned:'Rider assigned', accepted:'Rider accepted',
+  picked_up:'Picked up', out_for_delivery:'Out for delivery', delivered:'Delivered',
+  failed:'Delivery failed', skipped:'Skipped', cancelled:'Cancelled'
+};
+const pending = (plan: Plan) => (plan.pauseRequests || []).filter(p => p.status === 'pending' && p.date.slice(0,10)>=new Date(Date.now()+19800000).toISOString().slice(0,10)).length;
 const limitReached = (plan: Plan) => (plan.pausedDaysUsed || 0) + pending(plan) >= 2;
 
 export default function MySubscriptionsPage() {
-  const subscriptions = useMySubscriptions();
+  const {user} = useAuth();
+  const subscriptions = useMySubscriptions(user?._id || user?.id);
   const options = useSubscriptionPlans();
   const submitPause = useSubmitPauseRequest();
   const router = useRouter();
@@ -59,7 +67,8 @@ export default function MySubscriptionsPage() {
       toast.success("Day off requested");
       setPauseId('');
     } catch (error: any) {
-      toast.error(error.response?.data?.message || 'Could not submit request');
+      if (error.response?.status===409) void subscriptions.refetch();
+      toast.error(error.response?.data?.error?.message || error.response?.data?.message || 'Could not submit request');
     }
   }
 
@@ -81,6 +90,8 @@ export default function MySubscriptionsPage() {
         const state = statusOf(plan);
         const current = state === 'active' || state === 'scheduled';
         const renew = !plan.renewedBy && ['active','expired','completed'].includes(state) && plan.startDate?.slice(0,10) <= today;
+        const dayOff = plan.pauseRequests?.some(p=>p.status==='approved' && p.date.slice(0,10)===today);
+        const successor = plans.find(p=>p._id===plan.renewedBy);
         const canPause = current && plan.endDate?.slice(0,10) >= tomorrow && !limitReached(plan);
         return (
           <article key={plan._id} className="overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-xs">
@@ -104,18 +115,35 @@ export default function MySubscriptionsPage() {
                 </div>
               )}
               <p className="text-xs text-stone-500">Plan #{plan._id.slice(-8).toUpperCase()}</p>
+              {state==='active' && <section aria-label="Today’s deliveries" className="space-y-2 rounded-2xl bg-orange-50 p-3 text-sm">
+                <div className="flex items-center justify-between"><strong>Today’s deliveries</strong>
+                  <button type="button" className="min-h-10 px-2 font-semibold text-orange-800" disabled={subscriptions.isFetching}
+                    onClick={()=>subscriptions.refetch()}>{subscriptions.isFetching ? 'Updating…' : 'Refresh'}</button>
+                </div>
+                {dayOff ? <p>Approved day off · No delivery today</p> :
+                  (plan.planType==='both' ? ['lunch','dinner'] : [plan.planType]).map(meal=>{
+                    const stop=plan.todayDeliveries?.find(d=>d.dateString===today && d.slot===meal);
+                    return <div key={meal} className="flex flex-wrap items-center justify-between gap-1">
+                      <span>{slot(meal)}</span>
+                      <strong className={stop?.status==='delivered'?'text-green-800':'text-stone-700'}>
+                        {stop ? deliveryLabels[stop.status] || 'Awaiting update' : 'Awaiting update'}
+                        {stop?.status==='delivered' && stop.deliveredAt && ' · ' + new Date(stop.deliveredAt).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'})}
+                      </strong>
+                    </div>;
+                  })}
+              </section>}
               {(current || !!plan.pauseRequests?.length) && (
                 <details className="group border-y border-stone-100">
                   <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm text-stone-700">
-                    Days off · {plan.pausedDaysUsed || 0}/2 used{pending(plan) > 0 && ' · ' + pending(plan) + ' pending'}
+                    Days off · {plan.pausedDaysUsed || 0} used · {Math.max(0,2-(plan.pausedDaysUsed || 0)-pending(plan))} left{pending(plan) > 0 && ' · ' + pending(plan) + ' pending'}
                     <ChevronDown size={16} className="ml-auto shrink-0 group-open:rotate-180" />
                   </summary>
                   {plan.pauseRequests?.length ? plan.pauseRequests.map((p,i) => (
-                    <p key={i} className="flex justify-between pb-3 text-sm">{dateText(p.date)}<span className="font-semibold capitalize">{p.status}</span></p>
+                    <p key={i} className="flex justify-between pb-3 text-sm">{dateText(p.date)}<span className="font-semibold capitalize">{p.status==='pending' && p.date.slice(0,10)<today ? 'Date passed' : p.status}</span></p>
                   )) : <p className="pb-3 text-sm text-stone-600">No days off requested.</p>}
                 </details>
               )}
-              {plan.renewedBy && <p className="text-sm font-semibold text-green-800">Renewal submitted</p>}
+              {plan.renewedBy && <p className="text-sm font-semibold text-green-800">{successor?.status==='active' ? (statusOf(successor)==='scheduled' ? 'Renewed · Starts '+dateText(successor.startDate) : 'Renewed') : successor?.status==='pending' ? 'Renewal awaiting approval' : 'Renewal submitted'}</p>}
               {(renew || canPause) && (
                 <div className="flex flex-wrap gap-2">
                   {canPause && <button className={button + " flex-1 border border-stone-200"} onClick={() => {
@@ -140,7 +168,13 @@ export default function MySubscriptionsPage() {
             : !available.length ? <p>No matching plans available right now.</p> : available.map(p => (
               <button key={p._id} className="cursor-pointer rounded-xl border border-orange-200 bg-orange-50 p-4 text-left wrap-anywhere" onClick={() => {
                 if (!renewal) return;
-                sessionStorage.setItem('checkoutOrderDetails', JSON.stringify(subscriptionDetails(p, renewal)));
+                const currentPlan=plans.find(plan=>plan._id===renewal._id);
+                if (!currentPlan || currentPlan.renewedBy || !['active','expired','completed'].includes(statusOf(currentPlan))) {
+                  setRenewal(null);
+                  toast.error('Plan changed. Check your latest subscription.');
+                  return;
+                }
+                sessionStorage.setItem('checkoutOrderDetails', JSON.stringify(subscriptionDetails(p, currentPlan)));
                 router.push('/checkout');
               }}>
                 <strong className="block">{p.title} · {p.duration || 30} days</strong>
@@ -160,7 +194,7 @@ export default function MySubscriptionsPage() {
           <label className="text-sm font-semibold">Reason (optional)
             <input className={input} value={reason} onChange={e => setReason(e.target.value)} placeholder="Going out of town" />
           </label>
-          <button disabled={!date || duplicate || date < minDate || (!!maxDate && date > maxDate) || submitPause.isPending}
+          <button disabled={!pause || limitReached(pause) || !date || duplicate || date < minDate || (!!maxDate && date > maxDate) || submitPause.isPending}
             onClick={requestDayOff} className={primary}>{submitPause.isPending ? 'Submitting…' : 'Submit request'}</button>
           <button className={button} onClick={() => setPauseId('')}>Cancel</button>
         </DialogContent>

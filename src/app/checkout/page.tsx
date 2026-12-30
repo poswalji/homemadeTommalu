@@ -444,7 +444,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
         setPhone(contact.phone || "");
         resetMap();
         setAddress(contact.address || "");
-        setArea(contact.area || detectAreaFromText(contact.address || "") || "Nims");
+        setArea(detectAreaFromText(contact.address || "") || contact.area || "Nims");
         setSelectedAddressId("");
         setIsCustomAddressMode(true);
     }, [orderDetails?.renewalContact]);
@@ -900,6 +900,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
     const panel = "min-w-0 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:rounded-3xl sm:p-6";
     const heading = "flex items-center gap-2 text-lg font-bold tracking-tight text-[#301b10]";
     const field = "mt-1.5 block min-h-12 w-full min-w-0 rounded-xl border border-stone-300 bg-white px-3 py-2 text-base font-normal text-stone-900 placeholder:text-stone-400 focus:border-orange-700 focus:outline-2 focus:outline-orange-100";
+    const renewing = !!orderDetails.renewedFrom;
     const offerLabel = isSubscription ? "Referral code" : "Coupon code";
     const back = orderDetails.renewedFrom ? "/customer/subscriptions" : isSubscription ? "/#subscription-plans" : "/#homemadefood";
 
@@ -1096,7 +1097,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                                     setManualCouponInput(isSubscription ? couponCode : "");
                                     setIsOffersModalOpen(true);
                                 }} className="mt-4 flex min-h-12 w-full cursor-pointer items-center gap-2 rounded-xl bg-orange-50 px-3 text-left text-sm font-semibold text-orange-900 hover:bg-orange-100">
-                                    <Tag size={17} /> {isSubscription ? "Referral code or tokens" : "Coupons & tokens"} <ChevronRight size={17} className="ml-auto" />
+                                    <Tag size={17} /> {renewing ? "Redeem tokens" : isSubscription ? "Referral code or tokens" : "Coupons & tokens"} <ChevronRight size={17} className="ml-auto" />
                                 </button>
                             )}
                             <dl className="mt-4 space-y-2 text-sm text-stone-600">
@@ -1133,10 +1134,11 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
             <Dialog open={isOffersModalOpen} onOpenChange={setIsOffersModalOpen}>
                 <DialogContent className="flex max-h-[85dvh] w-[94vw] flex-col gap-0 overflow-hidden rounded-2xl bg-white p-0 sm:max-w-md">
                     <div className="border-b border-stone-100 p-5">
-                        <DialogTitle className="pr-6 text-lg font-bold">{isSubscription ? "Referral & tokens" : "Coupons & tokens"}</DialogTitle>
-                        <DialogDescription className="text-sm text-stone-600">Use one code or redeem your tokens.</DialogDescription>
+                        <DialogTitle className="pr-6 text-lg font-bold">{renewing ? "Redeem tokens" : isSubscription ? "Referral & tokens" : "Coupons & tokens"}</DialogTitle>
+                        <DialogDescription className="text-sm text-stone-600">{renewing ? "Referral codes apply only to first subscriptions." : "Use one code or redeem your tokens."}</DialogDescription>
                     </div>
                     <div className="min-h-0 space-y-4 overflow-y-auto p-4">
+                        {!renewing && <>
                         <label htmlFor="offer-code" className="block text-sm font-semibold">{offerLabel}</label>
                         <div className="-mt-2 flex items-end gap-2">
                             <input id="offer-code" className={field} value={manualCouponInput} placeholder="Enter code"
@@ -1147,6 +1149,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                                 {isApplyingCoupon ? "Checking…" : "Apply"}
                             </button>
                         </div>
+                        </>}
                         <div className="flex items-center justify-between gap-3 rounded-xl bg-amber-50 p-3">
                             <div>
                                 <p className="flex items-center gap-1 text-sm font-bold"><Coins size={16} />{availableTokens} tokens</p>

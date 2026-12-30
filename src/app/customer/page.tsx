@@ -13,6 +13,7 @@ import { homemadeFoodPublicApi, type Subscription } from "@/services/api/homemad
 const inProgress: Record<string, string> = {
   new: "Order received", pending: "Pending confirmation", confirmed: "Order confirmed",
   accepted: "Order accepted", preparing: "Preparing your meal", ready: "Ready for delivery",
+  assigned: "Rider assigned", pickedup: "Out for delivery", paymentreceived: "Payment received",
   outfordelivery: "Out for delivery",
 };
 
@@ -73,7 +74,9 @@ export default function CustomerDashboard() {
     refetchInterval: query => query.state.data?.data?.some(orderStage) ? 15000 : false,
   });
   const plans = useQuery({
-    queryKey: ["customer-dashboard", account, "subscriptions"],
+    queryKey: ["homemade-food","subscriptions","my",account],
+    staleTime: 10000,
+    refetchInterval: 30000,
     enabled: !!account && !isLoading,
     queryFn: () => homemadeFoodPublicApi.getMySubscriptions(),
   });
@@ -160,7 +163,7 @@ export default function CustomerDashboard() {
               <p className="font-semibold wrap-anywhere">{plan.planName || meals + ' plan'}</p>
               <p className="mt-1 text-sm text-stone-600">{meals} · {plan.duration} days</p>
               {status === 'pending' ? <p className="mt-1 text-sm text-stone-600">Awaiting kitchen approval</p> : (
-                <p className="mt-1 text-sm text-stone-600">{[dateLabel(plan.startDate), dateLabel(plan.endDate)].filter(Boolean).join(' – ')}</p>
+                <p className="mt-1 text-sm text-stone-600">{[dateLabel(plan.startDate?.slice(0,10)), dateLabel(plan.endDate?.slice(0,10))].filter(Boolean).join(' – ')}</p>
               )}
               <Link className={action + " mt-4 w-full bg-orange-50 text-orange-900 hover:bg-orange-100"} href="/customer/subscriptions">
                 {subscriptions.length > 1 ? "View all plans" : ended ? "View renewal options" : "Manage plan"} <ArrowRight size={16} />

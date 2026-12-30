@@ -1,4 +1,5 @@
 'use client';
+import { deliveryProgress } from '@/lib/delivery-progress';
 import { orderReference } from "@/lib/order-reference";
 
 import { useParams } from 'next/navigation';
@@ -29,7 +30,7 @@ export default function PublicOrderTrackingPage() {
   const orderId = params?.id as string;
   const [isInvoiceOpen, setIsInvoiceOpen] = useState(false);
 
-  const { data, isLoading, error } = useOrderPublic(orderId);
+  const { data, isLoading, error, refetch } = useOrderPublic(orderId);
   if (isLoading) {
     return (
       <div className="flex items-center justify-center min-h-screen">
@@ -38,11 +39,12 @@ export default function PublicOrderTrackingPage() {
     );
   }
 
-  if (error) {
+  if (error && !data?.data) {
     return (
       <div className="flex items-center justify-center min-h-screen">
         <div className="text-center">
-          <p className="text-red-600 mb-4">Order not found or invalid order ID</p>
+          <p className="text-red-600 mb-4">Could not load this order. Check the link or retry.</p>
+          <button className="p-3 text-orange-800" onClick={()=>refetch()}>Retry</button>
           <Link href="/">
             <Button variant="outline">Go to Home</Button>
           </Link>
@@ -81,8 +83,11 @@ export default function PublicOrderTrackingPage() {
         return 'bg-amber-100 text-amber-800';
       case 'ready':
         return 'bg-orange-100 text-orange-800';
+      case 'pickedup':
       case 'outfordelivery':
         return 'bg-purple-100 text-purple-800';
+      case 'paymentfailed':
+      case 'failed':
       case 'cancelled':
       case 'rejected':
         return 'bg-red-100 text-red-800';
@@ -96,8 +101,11 @@ export default function PublicOrderTrackingPage() {
     switch (s) {
       case 'delivered':
         return <CheckCircle className="w-6 h-6" />;
+      case 'pickedup':
       case 'outfordelivery':
         return <Truck className="w-6 h-6" />;
+      case 'paymentfailed':
+      case 'failed':
       case 'cancelled':
       case 'rejected':
         return <XCircle className="w-6 h-6" />;
@@ -109,30 +117,7 @@ export default function PublicOrderTrackingPage() {
     }
   };
 
-  const getStatusSteps = (rawStatus: string) => {
-    const s = (rawStatus || '').toLowerCase().replace(/[\s_-]+/g, '');
-    let mappedCurrent = 'Pending';
-    if (s === 'confirmed' || s === 'accepted' || s === 'preparing' || s === 'ready') mappedCurrent = 'Confirmed';
-    else if (s === 'outfordelivery') mappedCurrent = 'OutForDelivery';
-    else if (s === 'delivered') mappedCurrent = 'Delivered';
-
-    const steps = [
-      { id: 1, name: 'Order Placed', status: 'Pending' },
-      { id: 2, name: 'Confirmed', status: 'Confirmed' },
-      { id: 3, name: 'Out for Delivery', status: 'OutForDelivery' },
-      { id: 4, name: 'Delivered', status: 'Delivered' },
-    ];
-
-    const currentStepIndex = steps.findIndex((step) => step.status === mappedCurrent);
-
-    return steps.map((step, stepIndex) => ({
-      ...step,
-      isCompleted: currentStepIndex >= 0 && stepIndex <= currentStepIndex,
-      isCurrent: step.status === mappedCurrent,
-    }));
-  };
-
-  const statusSteps = getStatusSteps(order.status);
+  const {label, steps:statusSteps} = deliveryProgress(order.status);
 
   return (
     <div className="min-h-screen bg-gray-50 py-12 px-4">
@@ -141,11 +126,12 @@ export default function PublicOrderTrackingPage() {
           <h1 className="text-3xl font-bold text-gray-900 mb-2">
             Order Tracking
           </h1>
-          <p className="text-gray-600">Track your order status in real-time</p>
+          {error ? <button className="p-3 text-red-700" onClick={()=>refetch()}>Showing last update · Retry</button>
+            : <p className="text-gray-600">Track your order status</p>}
         </div>
 
-        <Card className="p-8 mb-6">
-          <div className="flex items-center justify-between mb-6">
+        <Card className="p-4 sm:p-8 mb-6">
+          <div className="flex items-center justify-between flex-wrap gap-2 mb-6">
             <div>
               <p className="text-sm text-gray-600 mb-1">Order ID</p>
               <p className="text-xl font-semibold">#{orderReference(order)}</p>
@@ -153,7 +139,7 @@ export default function PublicOrderTrackingPage() {
             <Badge className={getStatusColor(order.status)}>
               <span className="flex items-center gap-2">
                 {getStatusIcon(order.status)}
-                {order.status}
+                {label}
               </span>
             </Badge>
           </div>

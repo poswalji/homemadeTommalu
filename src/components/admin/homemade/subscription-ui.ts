@@ -14,12 +14,12 @@ export function dayLabel(date?: string, withTime = false) {
     day: 'numeric',
     month: 'short',
     year: '2-digit',
-    timeZone: 'Asia/Kolkata',
+    timeZone: withTime ? 'Asia/Kolkata' : 'UTC',
     ...(withTime ? ({ hour: 'numeric', minute: '2-digit' } as const) : {}),
   });
 }
 export function dateInput(value?: string | Date) {
   if (!value) return '';
   const date = new Date(value);
-  return Number.isFinite(date.getTime()) ? isoDay(date) : '';
+  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0,10) : '';
 }
