@@ -1,4 +1,5 @@
 'use client';
+import { orderReference } from "@/lib/order-reference";
 
 import { useAuth } from '@/providers/auth-provider';
 import React, { createContext, useContext, useEffect, useState, useRef, useCallback } from 'react';
@@ -195,7 +196,7 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
         notification = {
           id: `order-update-${notificationData.orderId}`,
           title: 'Order Status Updated',
-          message: notificationData.message || `Order #${notificationData.orderId?.slice(-6)} status updated to ${notificationData.status}`,
+          message: notificationData.message || `Order #${orderReference(notificationData.orderId)} status updated to ${notificationData.status}`,
           type: 'order_status_updated',
           relatedId: notificationData.orderId,
           read: false,
@@ -205,7 +206,7 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
         notification = {
           id: `delivery-assigned-${notificationData.orderId}`,
           title: '🚚 New Delivery Assignment',
-          message: `Order #${notificationData.orderId?.slice(-6)} assigned for delivery. Customer: ${notificationData.customerName || 'N/A'}`,
+          message: `Order #${orderReference(notificationData.orderId)} assigned for delivery. Customer: ${notificationData.customerName || 'N/A'}`,
           type: 'delivery_assigned',
           relatedId: notificationData.orderId,
           read: false,

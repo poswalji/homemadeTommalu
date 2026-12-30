@@ -1,4 +1,5 @@
 'use client';
+import { orderReference } from "@/lib/order-reference";
 
 import { useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -239,7 +240,7 @@ export default function CustomerDisputesPage() {
                             <span>Type: {dispute.type.replace('_', ' ')}</span>
                             <span>•</span>
                             <span>
-                              Order: #{dispute.orderId?.slice(-8) || 'N/A'}
+                              Order: #{orderReference(dispute.orderId)}
                             </span>
                             <span>•</span>
                             <span>{new Date(dispute.createdAt).toLocaleDateString()}</span>

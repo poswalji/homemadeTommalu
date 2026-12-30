@@ -1,4 +1,5 @@
 'use client';
+import { orderReference } from "@/lib/order-reference";
 
 import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
@@ -832,7 +833,7 @@ export default function DisputesPage() {
                           <ShoppingBag className="w-3.5 h-3.5 text-stone-400" />
                           <span className="text-stone-500">Order:</span>
                           <span className="font-mono font-bold text-stone-900">
-                            #{orderRawId ? orderRawId.slice(-6) : 'N/A'}
+                            #{orderReference(orderRawId)}
                           </span>
                           {orderPrice !== null && (
                             <span className="font-black text-orange-600 ml-1">
@@ -948,9 +949,7 @@ export default function DisputesPage() {
                     Order Reference
                   </span>
                   <div className="font-mono font-bold text-stone-900 text-sm">
-                    #{typeof selectedDisputeForDetails.orderId === 'object'
-                      ? selectedDisputeForDetails.orderId?._id?.slice(-8) || selectedDisputeForDetails.orderId?.id?.slice(-8)
-                      : String(selectedDisputeForDetails.orderId).slice(-8)}
+                    #{orderReference(selectedDisputeForDetails.orderId)}
                   </div>
                   {typeof selectedDisputeForDetails.orderId === 'object' && (
                     <p className="text-stone-600">

@@ -1,4 +1,5 @@
 'use client';
+import { orderReference } from "@/lib/order-reference";
 
 import { useState, useMemo } from 'react';
 
@@ -512,7 +513,7 @@ export default function AdminDashboard() {
                 <article className={panel + ' space-y-2'} key={id}>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-stone-600">
                     <span>
-                      #{o.orderNumber || id?.slice(0, 8).toUpperCase()} ·{' '}
+                      #{orderReference(o)} ·{' '}
                       {Number.isFinite(time.getTime())
                         ? time.toLocaleString('en-IN', {
                             day: 'numeric',
