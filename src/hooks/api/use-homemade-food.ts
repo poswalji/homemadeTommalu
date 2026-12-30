@@ -275,11 +275,13 @@ export const useSubscriptionPlans = () => {
 };
 
 // Get My Subscriptions
-export const useMySubscriptions = () => {
+export const useMySubscriptions = (account?: string) => {
     return useQuery({
-        queryKey: ['homemade-food', 'subscriptions', 'my'],
+        queryKey: ['homemade-food', 'subscriptions', 'my', account],
+        refetchInterval: 30000,
+        refetchOnWindowFocus: true,
         queryFn: () => homemadeFoodPublicApi.getMySubscriptions(),
-        staleTime: 1000 * 60 * 5,
+        staleTime: 10000,
     });
 };
 

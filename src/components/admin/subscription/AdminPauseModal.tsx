@@ -6,12 +6,16 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
 interface AdminPauseModalProps {
+    minDate?: string;
+    maxDate?: string;
+    unavailable?: string[];
     isOpen: boolean;
     onClose: () => void;
     onSave: (date: string, reason: string) => Promise<void>;
 }
 
 export function AdminPauseModal({
+    minDate, maxDate, unavailable,
     isOpen,
     onClose,
     onSave
@@ -27,8 +31,9 @@ export function AdminPauseModal({
         }
     }, [isOpen]);
 
+    const invalid = !date || !!(minDate && date < minDate) || !!(maxDate && date > maxDate) || !!unavailable?.includes(date);
     const handleSave = async () => {
-        if (!date) return;
+        if (invalid || loading) return;
         try {
             setLoading(true);
             await onSave(date, reason);
@@ -54,7 +59,7 @@ export function AdminPauseModal({
                         <Label htmlFor="pause-date">Pause Date <span className="text-red-500">*</span></Label>
                         <Input
                             id="pause-date"
-                            type="date"
+                            type="date" min={minDate} max={maxDate}
                             value={date}
                             onChange={(e) => setDate(e.target.value)}
                         />
@@ -74,7 +79,8 @@ export function AdminPauseModal({
                     <Button variant="secondary" onClick={onClose} disabled={loading}>
                         Cancel
                     </Button>
-                    <Button onClick={handleSave} disabled={loading || !date}>
+                    {date && invalid && <p role="alert" className="text-sm text-red-700">Choose an unused date within the plan, today or later.</p>}
+                    <Button onClick={handleSave} disabled={loading || invalid}>
                         {loading ? "Adding..." : "Add Pause"}
                     </Button>
                 </DialogFooter>

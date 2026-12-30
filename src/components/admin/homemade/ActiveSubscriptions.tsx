@@ -41,8 +41,9 @@ const pending = (s: Subscription) => s.pauseRequests?.filter((r) => r.status ===
 function daysLeft(s: Subscription, today: string) {
   const end = Date.parse(s.endDate);
   if (!Number.isFinite(end)) return null;
-  return (Date.parse(isoDay(new Date(end))) - Date.parse(today)) / 86400000;
+  return (Date.parse(s.endDate.slice(0,10)) - Date.parse(today)) / 86400000;
 }
+const scheduled = (s: Subscription, today: string) => s.status === 'active' && s.startDate?.slice(0,10) > today;
 type View = 'details' | 'edit' | 'pause' | 'period' | 'price';
 export function ActiveSubscriptions() {
   const [subscriptions, setSubscriptions] = useState<Subscription[]>([]);
@@ -86,16 +87,17 @@ export function ActiveSubscriptions() {
       total.requests += pending(s).length;
       if (s.status === 'paused') total.paused++;
       if (s.status !== 'active') continue;
-      total.active++;
+
       if (
-        (s.startDate && Date.parse(s.startDate) > Date.parse(today + 'T23:59:59.999+05:30')) ||
+        scheduled(s,today) ||
         (daysLeft(s, today) ?? 0) < 0
       )
         continue;
+      total.active++;
       if (
         s.pauseRequests?.some(
           (p) =>
-            p.status === 'approved' && Number.isFinite(Date.parse(p.date)) && isoDay(new Date(p.date)) === today,
+            p.status === 'approved' && Number.isFinite(Date.parse(p.date)) && p.date.slice(0,10) === today,
         )
       )
         continue;
@@ -125,7 +127,7 @@ export function ActiveSubscriptions() {
       const days = daysLeft(s, today);
       return ['active', 'paused'].includes(s.status) && days != null && days >= 0 && days <= 7;
     }
-    return filter === 'all' || s.status === filter;
+    return filter === 'all' || (scheduled(s,today) ? 'scheduled' : s.status) === filter;
   });
   const choose = (value: string) => {
     setFilter(value);
@@ -144,7 +146,8 @@ export function ActiveSubscriptions() {
       toast.success(message);
       await fetchSubscriptions();
     } catch (e: any) {
-      toast.error(e.response?.data?.message || 'Could not save changes');
+      toast.error(e.response?.data?.error?.message || e.response?.data?.message || 'Could not save changes');
+      if (e.response?.status===409) await fetchSubscriptions();
       if (propagate) throw e;
     } finally {
       setBusy(false);
@@ -219,10 +222,9 @@ export function ActiveSubscriptions() {
               requests: 'Day off requests',
               soon: 'Ends in 7 days',
               expired: 'Expired',
-              pending: 'Pending',
+              scheduled: 'Scheduled',
               completed: 'Completed',
               cancelled: 'Cancelled',
-              rejected: 'Rejected',
             }).map(([value, label]) => (
               <option key={value} value={value}>
                 {label}
@@ -293,7 +295,7 @@ export function ActiveSubscriptions() {
                         : 'bg-stone-100')
                   }
                 >
-                  {s.status}
+                  {scheduled(s,today) ? 'scheduled' : s.status}
                 </span>
               </div>
               {phone.length === 10 && (
@@ -372,12 +374,12 @@ export function ActiveSubscriptions() {
                     </button>
                     <button
                       className={primary + ' grow'}
-                      disabled={disabled || !r._id}
+                      disabled={disabled || !r._id || s.status!=='active' || r.date.slice(0,10)<today || (s.pausedDaysUsed || 0)>=2}
                       onClick={() =>
                         update(() => subscriptionApi.approvePauseRequest(s._id, r._id), 'Day off approved')
                       }
                     >
-                      Approve +1 day
+                      {r.date.slice(0,10)<today ? 'Date passed' : (s.pausedDaysUsed || 0)>=2 ? 'Limit reached' : 'Approve +1 day'}
                     </button>
                   </div>
                 </div>
@@ -410,7 +412,7 @@ export function ActiveSubscriptions() {
                     Manage plan <ChevronDown size={16} className="group-open:rotate-180" />
                   </summary>
                   <div className="flex flex-wrap gap-2">
-                    {editable && (
+                    {s.status==='active' && (
                       <button className={secondary + ' grow'} disabled={disabled} onClick={() => open(s, 'pause')}>
                         Add day off
                       </button>
@@ -455,6 +457,9 @@ export function ActiveSubscriptions() {
           )}
           {modal?.view === 'pause' && (
             <AdminPauseModal
+              minDate={selected.startDate?.slice(0,10)>today ? selected.startDate.slice(0,10) : today}
+              maxDate={selected.endDate?.slice(0,10)}
+              unavailable={(selected.pauseRequests || []).filter(r=>r.status!=='rejected').map(r=>r.date.slice(0,10))}
               isOpen
               onClose={close}
               onSave={(date, reason) =>

@@ -1,4 +1,5 @@
 'use client';
+import { deliveryProgress } from "@/lib/delivery-progress";
 import { orderReference } from "@/lib/order-reference";
 
 import { useState } from 'react';
@@ -11,7 +12,7 @@ import type { Order } from '@/services/api/orders.api';
 import { toast } from 'sonner';
 
 const statusKey = (status: string) => (status || '').toLowerCase().replace(/[\s_-]+/g, '');
-const active = (order: Order) => ['new','pending','confirmed','accepted','preparing','ready','outfordelivery'].includes(statusKey(order.status));
+const active = (order: Order) => deliveryProgress(order.status).active;
 const action = 'inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold disabled:opacity-50';
 
 export default function CustomerOrdersPage() {
@@ -30,7 +31,7 @@ export default function CustomerOrdersPage() {
     if (filter === 'Active' && !active(order)) return false;
     if (filter === 'Past' && active(order)) return false;
     return [orderReference(order), order.id, order._id, order.storeName, order.status, order.metadata?.mealType,
-      statusKey(order.status) === 'outfordelivery' ? 'out for delivery' : '',
+      deliveryProgress(order.status).label,
       ...(order.items || []).map(item => item.itemName || item.name)].join(' ').toLowerCase().includes(query);
   });
 
@@ -74,7 +75,7 @@ export default function CustomerOrdersPage() {
           <article key={id} className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
               <span className={`rounded-full px-2.5 py-1 ${live ? 'bg-orange-100 text-orange-900' : delivered ? 'bg-green-100 text-green-900' : 'bg-stone-100 text-stone-700'}`}>
-                {key === 'outfordelivery' ? 'Out for delivery' : order.status}
+                {deliveryProgress(order.status).label}
               </span>
               <time className="text-stone-600">{new Date(order.createdAt).toLocaleDateString('en-IN', {day:'numeric',month:'short',year:'numeric',timeZone:'Asia/Kolkata'})}</time>
             </div>

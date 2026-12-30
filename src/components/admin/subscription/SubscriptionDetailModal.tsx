@@ -58,7 +58,7 @@ export function SubscriptionDetailModal({
 
   if (!subscription) return null;
 
-  const day = (date: string) => Number.isFinite(Date.parse(date)) ? Date.parse(isoDay(new Date(date))) / 86400000 : null;
+  const day = (date: string) => Number.isFinite(Date.parse(date)) ? Date.parse(date.slice(0,10)) / 86400000 : null;
   const start = day(subscription.startDate);
   const end = day(subscription.endDate);
   const today = Date.parse(isoDay(new Date())) / 86400000;
@@ -71,6 +71,7 @@ export function SubscriptionDetailModal({
     `Hello ${subscription.customerName}, this is regarding your Tommalu Tiffin Subscription (${subscription.planName}).`
   )}`;
 
+  const scheduled = subscription.status==='active' && start!=null && start>today;
   const isPaused = subscription.status === 'paused';
   const isActive = subscription.status === 'active';
 
@@ -95,7 +96,7 @@ export function SubscriptionDetailModal({
       await onRefresh();
     } catch (err: any) {
       toast.error('Failed to update status', {
-        description: err.response?.data?.message || err.message,
+        description: err.response?.data?.error?.message || err.response?.data?.message || err.message,
       });
     } finally {
       setLoadingAction(false);
@@ -150,7 +151,7 @@ export function SubscriptionDetailModal({
                         : 'bg-stone-600 text-white'
                     }`}
                   >
-                    {(subscription.status || 'Unknown').toUpperCase()}
+                    {(scheduled ? 'Scheduled' : subscription.status || 'Unknown').toUpperCase()}
                   </Badge>
                 </DialogTitle>
                 <DialogDescription className="text-stone-400 text-xs mt-0.5 flex flex-wrap items-center gap-3">
@@ -296,7 +297,7 @@ export function SubscriptionDetailModal({
                   Pause Management & History (टिफ़िन पॉज़ रिकॉर्ड)
                 </h4>
                 <p className="text-xs text-stone-500 mt-0.5">
-                  Paused days used: <strong>{subscription.pausedDaysUsed || 0}</strong> • Status: {isPaused ? <span className="text-amber-600 font-bold">Currently Paused</span> : <span className="text-emerald-600 font-bold">{isActive ? 'Active' : subscription.status}</span>}
+                  Paused days used: <strong>{subscription.pausedDaysUsed || 0}</strong> • Status: {isPaused ? <span className="text-amber-600 font-bold">Currently Paused</span> : <span className="text-emerald-600 font-bold">{scheduled ? 'Scheduled' : isActive ? 'Active' : subscription.status}</span>}
                 </p>
               </div>
 
@@ -305,7 +306,7 @@ export function SubscriptionDetailModal({
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={loadingAction || !(isPaused || isActive)} onClick={() => onAddPause(subscription)}
+                  disabled={loadingAction || !isActive} onClick={() => onAddPause(subscription)}
                   className="text-xs font-bold border-amber-300 text-amber-800 hover:bg-amber-50 cursor-pointer"
                 >
                   <Calendar className="h-3.5 w-3.5 mr-1" />
@@ -373,7 +374,7 @@ export function SubscriptionDetailModal({
                       <div className="flex flex-wrap items-center gap-1.5 self-end sm:self-auto">
                         <Button
                           size="sm"
-                          disabled={loadingAction}
+                          disabled={loadingAction || !isActive || Number(day(pr.date))<today || (subscription.pausedDaysUsed || 0)>=2}
                           onClick={() => handleApprovePause(pr._id)}
                           className="h-7 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
                         >
