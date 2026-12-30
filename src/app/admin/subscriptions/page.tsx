@@ -5,73 +5,59 @@ import { SubscriptionManager } from '@/components/admin/homemade/SubscriptionMan
 import { SubscriberRequests } from '@/components/admin/homemade/SubscriberRequests';
 import { ActiveSubscriptions } from '@/components/admin/homemade/ActiveSubscriptions';
 import { AddManualSubscriptionModal } from '@/components/admin/subscription/AddManualSubscriptionModal';
-import { Button } from '@/components/ui/button';
-import { CreditCard, Plus, MessageCircle } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 export default function SubscriptionsAdminPage() {
-    const [activeTab, setActiveTab] = useState('requests');
-    const [isManualModalOpen, setIsManualModalOpen] = useState(false);
-    const [refreshKey, setRefreshKey] = useState(0);
-
-    return (
-        <div className="space-y-6 container mx-auto p-4 sm:p-6 max-w-7xl">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-6">
-                <div>
-                    <h1 className="text-3xl font-bold text-gray-900 flex items-center gap-3">
-                        <CreditCard className="w-8 h-8 text-orange-600" />
-                        Subscriptions Management
-                    </h1>
-                    <p className="text-gray-600 mt-1">Manage subscription models, requests, and active subscribers.</p>
-                </div>
-                <Button
-                    onClick={() => setIsManualModalOpen(true)}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-sm flex items-center gap-2 self-start sm:self-auto"
-                >
-                    <Plus className="h-4 w-4" />
-                    <MessageCircle className="h-4 w-4" />
-                    + Add WhatsApp / Offline Subscriber
-                </Button>
-            </div>
-
-            {/* Subscriptions Tab content */}
-            <div className="space-y-6">
-                <Tabs value={activeTab} onValueChange={setActiveTab} className="w-full">
-                    <div className="flex items-center justify-between mb-4">
-                        <TabsList>
-                            <TabsTrigger value="models">Plan Models</TabsTrigger>
-                            <TabsTrigger value="requests" className="relative">
-                                Requests
-                            </TabsTrigger>
-                            <TabsTrigger value="active_subs">
-                                Active Subscribers
-                            </TabsTrigger>
-                        </TabsList>
-                    </div>
-
-                    <TabsContent value="models" className="mt-0">
-                        <SubscriptionManager />
-                    </TabsContent>
-
-                    <TabsContent value="requests" className="mt-0">
-                        <SubscriberRequests />
-                    </TabsContent>
-
-                    <TabsContent value="active_subs" className="mt-0">
-                        <ActiveSubscriptions key={refreshKey} />
-                    </TabsContent>
-                </Tabs>
-            </div>
-
-            <AddManualSubscriptionModal
-                isOpen={isManualModalOpen}
-                onClose={() => setIsManualModalOpen(false)}
-                onSuccess={() => {
-                    setActiveTab('active_subs');
-                    setRefreshKey((prev) => prev + 1);
-                }}
-            />
-        </div>
-    );
+  const [tab, setTab] = useState('requests');
+  const [adding, setAdding] = useState(false);
+  const [version, bump] = useState(0);
+  return (
+    <div className="mx-auto max-w-6xl space-y-4 pb-16 text-sm text-stone-900 [overflow-wrap:anywhere]">
+      <header className="flex flex-wrap items-center justify-between gap-2">
+        <h1 className="text-2xl font-black tracking-tight">Subscriptions</h1>
+        <button
+          onClick={() => setAdding(true)}
+          className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-xl bg-orange-700 px-3 text-sm font-bold text-white hover:bg-orange-800"
+        >
+          <Plus size={16} />
+          Add subscriber
+        </button>
+      </header>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList
+          aria-label="Subscription management"
+          className="grid h-auto w-full grid-cols-[1fr_1.2fr_.8fr] rounded-xl bg-stone-200/80 p-1"
+        >
+          {['Requests', 'Subscribers', 'Plans'].map((label) => (
+            <TabsTrigger
+              key={label}
+              value={label.toLowerCase()}
+              className="min-h-11 cursor-pointer rounded-lg px-1 text-xs font-bold text-stone-600 data-[state=active]:bg-white data-[state=active]:text-orange-800 sm:text-sm"
+            >
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="requests" className="mt-4">
+          <SubscriberRequests />
+        </TabsContent>
+        <TabsContent value="subscribers" className="mt-4">
+          <ActiveSubscriptions key={version} />
+        </TabsContent>
+        <TabsContent value="plans" className="mt-4">
+          <SubscriptionManager />
+        </TabsContent>
+      </Tabs>
+      {adding && (
+        <AddManualSubscriptionModal
+          isOpen
+          onClose={() => setAdding(false)}
+          onSuccess={() => {
+            setTab('subscribers');
+            bump((v) => v + 1);
+          }}
+        />
+      )}
+    </div>
+  );
 }
-

@@ -1,228 +1,291 @@
 import React, { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Switch } from '@/components/ui/switch';
-import { Badge } from '@/components/ui/badge';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { format } from 'date-fns';
-import { Plus, Edit, Trash2, Calendar as CalendarIcon, Check, X } from 'lucide-react';
 import { toast } from 'sonner';
-import { useAdminSubscriptionPlans, useCreateSubscriptionPlan, useUpdateSubscriptionPlan, useDeleteSubscriptionPlan } from '@/hooks/api/use-homemade-food';
+import {
+  useAdminSubscriptionPlans,
+  useCreateSubscriptionPlan,
+  useUpdateSubscriptionPlan,
+  useDeleteSubscriptionPlan,
+} from '@/hooks/api/use-homemade-food';
 
+import { Plus, Pencil, Trash2 } from 'lucide-react';
+import { Dialog, DialogTitle, DialogContent, DialogDescription } from '@/components/ui/dialog';
+import { rupees } from '@/components/admin/DiscountBreakdown';
+import { primary, secondary, field, panel, slots, dayLabel, isoDay } from './subscription-ui';
 export function SubscriptionManager() {
-    const { data: plansData, isLoading, refetch } = useAdminSubscriptionPlans();
-    const createPlan = useCreateSubscriptionPlan();
-    const updatePlan = useUpdateSubscriptionPlan();
-    const deletePlan = useDeleteSubscriptionPlan();
+  const { data: plansData, isLoading, isError, refetch } = useAdminSubscriptionPlans();
+  const createPlan = useCreateSubscriptionPlan();
+  const updatePlan = useUpdateSubscriptionPlan();
+  const deletePlan = useDeleteSubscriptionPlan();
 
-    const [isDialogOpen, setIsDialogOpen] = useState(false);
-    const [editingId, setEditingId] = useState<string | null>(null);
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
-    const [form, setForm] = useState({
+  const [form, setForm] = useState({
+    title: '',
+    planType: 'lunch',
+    price: 0,
+    duration: 30,
+    isActive: true,
+    startDate: '',
+    endDate: '',
+    description: '',
+  });
+
+  const handleOpen = (plan?: any) => {
+    if (plan) {
+      setEditingId(plan._id);
+      setForm({
+        title: plan.title,
+        planType: plan.planType,
+        price: plan.price,
+        duration: plan.duration || 30,
+        isActive: plan.isActive,
+        startDate: plan.startDate ? isoDay(new Date(plan.startDate)) : '',
+        endDate: plan.endDate ? isoDay(new Date(plan.endDate)) : '',
+        description: plan.features?.join(', ') || '',
+      });
+    } else {
+      setEditingId(null);
+      setForm({
         title: '',
         planType: 'lunch',
-        price: 0, duration: 30,
+        price: 0,
+        duration: 30,
         isActive: true,
         startDate: '',
         endDate: '',
-        description: ''
-    });
+        description: '',
+      });
+    }
+    setIsDialogOpen(true);
+  };
 
-    const handleOpen = (plan?: any) => {
-        if (plan) {
-            setEditingId(plan._id);
-            setForm({
-                title: plan.title,
-                planType: plan.planType,
-                price: plan.price, duration: plan.duration || 30,
-                isActive: plan.isActive,
-                startDate: plan.startDate ? format(new Date(plan.startDate), 'yyyy-MM-dd') : '',
-                endDate: plan.endDate ? format(new Date(plan.endDate), 'yyyy-MM-dd') : '',
-                description: plan.features?.join(', ') || ''
-            });
-        } else {
-            setEditingId(null);
-            setForm({
-                title: '',
-                planType: 'lunch',
-                price: 0, duration: 30,
-                isActive: true,
-                startDate: '',
-                endDate: '',
-                description: ''
-            });
-        }
-        setIsDialogOpen(true);
-    };
+  const handleSave = async () => {
+    if (!Number.isInteger(form.duration) || form.duration < 1 || form.duration > 365) {
+      toast.error('Enter 1 to 365 whole days');
+      return;
+    }
+    if (!form.title.trim() || !(form.price > 0)) {
+      toast.error('Please fill in Title and Price');
+      return;
+    }
 
-    const handleSave = async () => {
-        if (!Number.isInteger(form.duration) || form.duration < 1 || form.duration > 365) {
-            toast.error('Enter 1 to 365 whole days');
-            return;
-        }
-        if (!form.title || !form.price) {
-            toast.error("Please fill in Title and Price");
-            return;
-        }
+    try {
+      const payload = {
+        ...form,
+        planType: form.planType as 'lunch' | 'dinner' | 'both',
+        features: form.description
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+      };
 
-        try {
-            const payload = {
-                ...form,
-                planType: form.planType as 'lunch' | 'dinner' | 'both',
-                features: form.description.split(',').map(s => s.trim()).filter(Boolean)
-            };
+      if (editingId) {
+        await updatePlan.mutateAsync({ id: editingId, data: payload });
+        toast.success('Plan updated');
+      } else {
+        await createPlan.mutateAsync(payload);
+        toast.success('Plan created');
+      }
+      setIsDialogOpen(false);
+      refetch();
+    } catch (error: any) {
+      toast.error(error.message || 'Failed to save plan');
+    }
+  };
 
-            if (editingId) {
-                await updatePlan.mutateAsync({ id: editingId, data: payload });
-                toast.success('Plan updated');
-            } else {
-                await createPlan.mutateAsync(payload);
-                toast.success('Plan created');
-            }
-            setIsDialogOpen(false);
-            refetch();
-        } catch (error: any) {
-            toast.error(error.message || 'Failed to save plan');
-        }
-    };
+  const handleDelete = async (id: string, title: string) => {
+    if (!confirm('Delete the plan “' + title + '”?')) return;
+    try {
+      await deletePlan.mutateAsync(id);
+      toast.success('Plan deleted');
+      refetch();
+    } catch (error) {
+      toast.error('Failed to delete');
+    }
+  };
 
-    const handleDelete = async (id: string) => {
-        if (!confirm('Are you sure? This will delete the plan model.')) return;
-        try {
-            await deletePlan.mutateAsync(id);
-            toast.success('Plan deleted');
-        } catch (error) {
-            toast.error('Failed to delete');
-        }
-    };
-
-    return (
-        <div className="space-y-6">
-            <div className="flex justify-between items-center">
-                <h2 className="text-xl font-bold">Subscription Models</h2>
-                <Button onClick={() => handleOpen()} className="bg-orange-600 hover:bg-orange-700 text-white">
-                    <Plus className="w-4 h-4 mr-2" /> New Plan
-                </Button>
-            </div>
-
-            {isLoading ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                    {[1, 2, 3].map(i => <div key={i} className="h-40 bg-gray-100 rounded-lg animate-pulse" />)}
+  const plans = plansData?.data || [];
+  const saving = createPlan.isPending || updatePlan.isPending;
+  return (
+    <section className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-base font-bold">Plan catalogue</h2>
+        <button className={secondary} onClick={() => handleOpen()}>
+          <Plus size={16} />
+          New plan
+        </button>
+      </div>
+      {isLoading ? (
+        <p role="status">Loading plans…</p>
+      ) : isError ? (
+        <p role="alert" className={panel}>
+          Couldn’t load plans.
+          <button className={secondary} onClick={() => refetch()}>
+            Retry
+          </button>
+        </p>
+      ) : !plans.length ? (
+        <p className={panel}>No plans yet. Select New plan to add one.</p>
+      ) : (
+        <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
+          {plans.map((p: any) => {
+            const meals = (p.duration || 30) * (p.planType === 'both' ? 2 : 1);
+            return (
+              <article className={panel} key={p._id}>
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="text-lg font-extrabold tracking-tight">{p.title}</h3>
+                  <span
+                    className={
+                      'rounded-lg px-2 py-1 text-xs font-bold ' +
+                      (p.isActive ? 'bg-green-50 text-green-800' : 'bg-stone-100 text-stone-700')
+                    }
+                  >
+                    {p.isActive ? 'Active' : 'Inactive'}
+                  </span>
                 </div>
-            ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                    {plansData?.data?.map((plan: any) => (
-                        <Card key={plan._id} className="relative overflow-hidden group hover:shadow-lg transition-all border-orange-100">
-                            <div className={`absolute top-0 right-0 p-2 ${plan.isActive ? 'text-green-600' : 'text-gray-400'}`}>
-                                {plan.isActive ? <Check className="w-5 h-5" /> : <X className="w-5 h-5" />}
-                            </div>
-                            <CardHeader className="pb-2">
-                                <div className="flex justify-between items-start pr-8">
-                                    <div>
-                                        <CardTitle className="text-lg">{plan.title}</CardTitle>
-                                        <CardDescription className="capitalize">{plan.planType} · {plan.duration || 30} days</CardDescription>
-                                    </div>
-                                    <Badge variant={plan.isActive ? 'default' : 'secondary'} className={plan.isActive ? 'bg-green-100 text-green-700 hover:bg-green-200' : ''}>
-                                        {plan.isActive ? 'Active' : 'Inactive'}
-                                    </Badge>
-                                </div>
-                            </CardHeader>
-                            <CardContent>
-                                <div className="space-y-4">
-                                    <div className="text-2xl font-bold text-orange-600">₹{plan.price}</div>
-
-                                    <div className="space-y-1 text-sm text-gray-500">
-                                        {plan.startDate && (
-                                            <div className="flex items-center gap-2">
-                                                <CalendarIcon className="w-3 h-3" />
-                                                <span>Starts: {format(new Date(plan.startDate), 'MMM dd, yyyy')}</span>
-                                            </div>
-                                        )}
-                                        {plan.endDate && (
-                                            <div className="flex items-center gap-2">
-                                                <CalendarIcon className="w-3 h-3" />
-                                                <span>Ends: {format(new Date(plan.endDate), 'MMM dd, yyyy')}</span>
-                                            </div>
-                                        )}
-                                    </div>
-
-                                    <div className="flex gap-2 pt-2">
-                                        <Button variant="outline" size="sm" className="w-full" onClick={() => handleOpen(plan)}>
-                                            <Edit className="w-3 h-3 mr-2" /> Edit
-                                        </Button>
-                                        <Button variant="ghost" size="sm" className="text-red-500 hover:text-red-600 hover:bg-red-50" onClick={() => handleDelete(plan._id)}>
-                                            <Trash2 className="w-3 h-3" />
-                                        </Button>
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    ))}
+                <p className="text-stone-600">
+                  {slots(p.planType)} · {p.duration || 30} days · {meals} meals
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-orange-50 p-3 text-orange-900">
+                  <strong className="text-xl">{rupees(p.price)}</strong>
+                  <span className="font-semibold">{rupees(p.price / meals)} / meal</span>
                 </div>
-            )}
-
-            <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-                <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
-                    <DialogHeader>
-                        <DialogTitle>{editingId ? 'Edit Plan' : 'Create New Plan'}</DialogTitle>
-                    </DialogHeader>
-                    <div className="space-y-4 py-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <label className="text-sm font-medium">Type</label>
-                                <Select value={form.planType} onValueChange={(val) => setForm({ ...form, planType: val })}>
-                                    <SelectTrigger>
-                                        <SelectValue />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="lunch">Lunch</SelectItem>
-                                        <SelectItem value="dinner">Dinner</SelectItem>
-                                        <SelectItem value="both">Both</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                            </div>
-                            <div className="space-y-2">
-                                <label className="text-sm font-medium">Price (₹)</label>
-                                <Input type="number" value={form.price} onChange={(e) => setForm({ ...form, price: Number(e.target.value) })} />
-                            </div>
-                        </div>
-
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium">Duration in days</label>
-                        <Input type="number" min={1} max={365} value={form.duration || ''} onChange={e => setForm({...form, duration: Number(e.target.value)})} />
-                        <label className="text-sm font-medium">Internal Title</label>
-                            <Input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. January Special Lunch" />
-                        </div>
-
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <label className="text-sm font-medium">Start Date</label>
-                                <Input type="date" value={form.startDate} onChange={(e) => setForm({ ...form, startDate: e.target.value })} />
-                            </div>
-                            <div className="space-y-2">
-                                <label className="text-sm font-medium">End Date</label>
-                                <Input type="date" value={form.endDate} onChange={(e) => setForm({ ...form, endDate: e.target.value })} />
-                            </div>
-                        </div>
-
-                        <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                            <label className="text-sm font-medium">Active Status</label>
-                            <Switch checked={form.isActive} onCheckedChange={(c) => setForm({ ...form, isActive: c })} />
-                        </div>
-
-                        <div className="space-y-2">
-                            <label className="text-sm font-medium">Features (Comma separated)</label>
-                            <Input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Free Delivery, Extra Roti" />
-                        </div>
-                    </div>
-                    <DialogFooter>
-                        <Button variant="outline" onClick={() => setIsDialogOpen(false)}>Cancel</Button>
-                        <Button onClick={handleSave} className="bg-orange-600 text-white">Save Plan</Button>
-                    </DialogFooter>
-                </DialogContent>
-            </Dialog>
+                {p.startDate && <p>Starts {dayLabel(p.startDate)}</p>}
+                {p.endDate && <p>Ends {dayLabel(p.endDate)}</p>}
+                {p.features?.length > 0 && <p className="text-sm text-stone-600">{p.features.join(' · ')}</p>}
+                <div className="mt-auto flex gap-2">
+                  <button className={secondary + ' grow'} onClick={() => handleOpen(p)}>
+                    <Pencil size={15} />
+                    Edit plan
+                  </button>
+                  <button
+                    aria-label={'Delete ' + p.title}
+                    className={secondary + ' text-red-700'}
+                    disabled={deletePlan.isPending}
+                    onClick={() => handleDelete(p._id, p.title)}
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </article>
+            );
+          })}
         </div>
-    );
+      )}
+      <Dialog
+        open={isDialogOpen}
+        onOpenChange={(open) => {
+          if (!saving) setIsDialogOpen(open);
+        }}
+      >
+        <DialogContent className="w-[calc(100%-1rem)] rounded-2xl p-4 sm:p-6">
+          <DialogTitle className="pr-8">{editingId ? 'Edit plan' : 'New plan'}</DialogTitle>
+          <DialogDescription>Set the price for the full plan and choose when it’s available.</DialogDescription>
+          <form
+            className="min-w-0 space-y-3 text-sm font-semibold"
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSave();
+            }}
+          >
+            <label className="block">
+              Plan title
+              <input
+                required
+                value={form.title}
+                className={field + ' mt-1'}
+                onChange={(e) => setForm({ ...form, title: e.target.value })}
+              />
+            </label>
+            <label className="block">
+              Meals
+              <select
+                className={field + ' mt-1'}
+                value={form.planType}
+                onChange={(e) => setForm({ ...form, planType: e.target.value })}
+              >
+                <option value="lunch">Lunch</option>
+                <option value="dinner">Dinner</option>
+                <option value="both">Lunch + Dinner</option>
+              </select>
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label>
+                Price (₹)
+                <input
+                  className={field + ' mt-1'}
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  required
+                  value={form.price || ''}
+                  onChange={(e) => setForm({ ...form, price: Number(e.target.value) })}
+                />
+              </label>
+              <label>
+                Days
+                <input
+                  className={field + ' mt-1'}
+                  type="number"
+                  min="1"
+                  max="365"
+                  required
+                  value={form.duration || ''}
+                  onChange={(e) => setForm({ ...form, duration: Number(e.target.value) })}
+                />
+              </label>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="min-w-0">
+                Start date
+                <input
+                  className={field + ' mt-1 block'}
+                  type="date"
+                  value={form.startDate}
+                  onChange={(e) => setForm({ ...form, startDate: e.target.value })}
+                />
+              </label>
+              <label className="min-w-0">
+                End date
+                <input
+                  className={field + ' mt-1 block'}
+                  type="date"
+                  min={form.startDate || undefined}
+                  value={form.endDate}
+                  onChange={(e) => setForm({ ...form, endDate: e.target.value })}
+                />
+              </label>
+            </div>
+            <label className="block">
+              Features, separated by commas
+              <textarea
+                className={field + ' mt-1 py-2'}
+                rows={2}
+                value={form.description}
+                onChange={(e) => setForm({ ...form, description: e.target.value })}
+              />
+            </label>
+            <label className="flex min-h-11 items-center gap-2">
+              <input
+                type="checkbox"
+                checked={form.isActive}
+                className="size-5 accent-orange-700"
+                onChange={(e) => setForm({ ...form, isActive: e.target.checked })}
+              />
+              Active plan
+            </label>
+            <div className="flex justify-end gap-2">
+              <button type="button" className={secondary} disabled={saving} onClick={() => setIsDialogOpen(false)}>
+                Cancel
+              </button>
+              <button className={primary} disabled={saving}>
+                {saving ? 'Saving…' : 'Save plan'}
+              </button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
 }

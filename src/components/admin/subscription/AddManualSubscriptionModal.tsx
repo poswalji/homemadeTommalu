@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import {
   Dialog,
   DialogContent,
-  DialogHeader,
+
   DialogTitle,
   DialogDescription,
   DialogFooter,
@@ -26,11 +26,12 @@ import {
   Plus,
   Loader2,
   CheckCircle2,
-  MessageCircle,
+
   FileText,
   CreditCard,
   Navigation,
 } from 'lucide-react';
+import { isoDay } from '@/components/admin/homemade/subscription-ui';
 import { apiClient } from '@/lib/axios';
 
 interface AddManualSubscriptionModalProps {
@@ -59,36 +60,29 @@ export function AddManualSubscriptionModal({
   const [duration, setDuration] = useState<number>(30);
   const [startDate, setStartDate] = useState<string>(() => {
     const today = new Date();
-    return today.toISOString().split('T')[0];
+    return isoDay(today);
   });
   const [quantity, setQuantity] = useState<number>(1);
   const [rotiPreference, setRotiPreference] = useState('4 Roti (Standard)');
   const [deliverySequence, setDeliverySequence] = useState<number | string>(0);
-  const [price, setPrice] = useState<number | string>('');
+  const [customPrice, setCustomPrice] = useState<string | null>(null);
 
   const [paymentMethod, setPaymentMethod] = useState('whatsapp_upi');
   const [paymentStatus, setPaymentStatus] = useState('paid');
   const [adminNotes, setAdminNotes] = useState('');
 
-  // Fetch available plan models if needed
   useEffect(() => {
-    if (isOpen) {
-      apiClient
-        .get('/homemade/plans')
-        .then((res) => {
-          if (res.data?.data) {
-            setPlans(res.data.data);
-          }
-        })
-        .catch(() => {});
-    }
+    if (!isOpen) return;
+    let active = true;
+    apiClient.get('/homemade/plans').then(res => {
+      if (active && Array.isArray(res.data?.data)) setPlans(res.data.data);
+    }).catch(() => { if (active) toast.error('Could not load plans. Enter the agreed price manually.'); });
+    return () => { active = false; };
   }, [isOpen]);
 
-  // Auto-calculate suggested price when planType or duration changes
-  useEffect(() => {
-    const plan = plans.find(p => p.planType === planType && (p.duration || 30) === duration);
-    setPrice(plan ? plan.price * quantity : '');
-  }, [planType, duration, quantity, plans]);
+  const suggested = plans.find(p => p.isActive !== false && p.planType === planType && (p.duration || 30) === duration);
+  const price = customPrice ?? (suggested ? suggested.price * quantity : '');
+  useEffect(() => { setCustomPrice(null); }, [planType, duration, quantity]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -138,7 +132,7 @@ export function AddManualSubscriptionModal({
       await subscriptionApi.createManualSubscription(payload);
 
       toast.success('Subscriber Added Successfully!', {
-        description: `Active ${duration}-day subscription created for ${customerName}. Today's delivery scheduled.`,
+        description: `Active ${duration}-day subscription created for ${customerName}. Start date: ${startDate}.`,
       });
 
       onSuccess();
@@ -159,34 +153,29 @@ export function AddManualSubscriptionModal({
     setStreet('');
     setLandmark('');
     setAdminNotes('');
+    setPlanType('lunch');
+    setQuantity(1);
+    setDuration(30);
+    setCustomPrice(null);
+    setStartDate(isoDay(new Date()));
+    setCity('Jaipur');
+    setPincode('302001');
+    setRotiPreference('4 Roti (Standard)');
+    setDeliverySequence(0);
+    setPaymentMethod('whatsapp_upi');
+    setPaymentStatus('paid');
     onClose();
   };
 
   return (
-    <Dialog open={isOpen} onOpenChange={handleClose}>
-      <DialogContent className="sm:max-w-[620px] max-h-[92vh] overflow-y-auto p-0 rounded-3xl border-0 shadow-2xl">
-        {/* Header with WhatsApp & Offline Badge */}
-        <div className="p-6 bg-gradient-to-r from-emerald-800 via-teal-900 to-slate-900 text-white rounded-t-3xl relative overflow-hidden">
-          <div className="flex items-center gap-2 mb-1.5">
-            <span className="px-2.5 py-0.5 rounded-full bg-emerald-500/30 text-emerald-200 text-xs font-bold flex items-center gap-1">
-              <MessageCircle className="w-3.5 h-3.5" />
-              <span>WhatsApp & Offline Customers</span>
-            </span>
-            <span className="px-2 py-0.5 rounded-full bg-white/10 text-white/80 text-[11px] font-medium">
-              Direct Activation
-            </span>
-          </div>
-
-          <DialogTitle className="text-2xl font-black text-white tracking-tight flex items-center gap-2">
-            <span>मैनुअल सब्सक्रिप्शन जोड़ें (Add Subscriber)</span>
-          </DialogTitle>
-          <DialogDescription className="text-xs text-emerald-100/80 mt-1">
-            व्हाट्सएप, कॉल या नकद वाले ग्राहकों का टिफिन तुरंत सक्रिय करें। आज की डिलीवरी स्वतः शेड्यूल हो जाएगी।
-          </DialogDescription>
-        </div>
-
+    <Dialog open={isOpen} onOpenChange={open => { if (!open && !loading) handleClose(); }}>
+      <DialogContent className="sm:max-w-[620px] max-h-[94dvh] overflow-y-auto overscroll-contain [overflow-wrap:anywhere] [&_input]:min-h-11 [&_input]:min-w-0 [&_input]:text-base [&_select]:min-h-11 [&_select]:text-base [&_textarea]:text-base [&_button]:min-h-11 [&>button]:w-11 [&>button]:grid [&>button]:place-items-center [&>button]:top-1 [&>button]:right-1 p-0 sm:rounded-2xl border-0 shadow-2xl">
+        <header className="border-b border-stone-200 p-4 pr-12">
+          <DialogTitle className="text-xl font-black">Add subscriber</DialogTitle>
+          <DialogDescription>Activate a tiffin plan for a WhatsApp or offline customer.</DialogDescription>
+        </header>
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="p-6 space-y-5 bg-white">
+        <form onSubmit={handleSubmit} className="min-w-0 px-4 sm:px-6 space-y-5 bg-white">
           {/* Section 1: Customer Info */}
           <div className="space-y-3">
             <span className="text-xs font-bold text-gray-500 uppercase tracking-wider block">
@@ -255,7 +244,7 @@ export function AddManualSubscriptionModal({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <Label htmlFor="landmark" className="text-xs font-semibold text-gray-700">
                   Landmark
@@ -299,7 +288,7 @@ export function AddManualSubscriptionModal({
                   <Navigation className="h-3.5 w-3.5 text-amber-600" />
                   Delivery Route Priority (रूट स्टॉप प्राथमिकता)
                 </Label>
-                <span className="text-[10px] text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full font-bold">
+                <span className="text-xs text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full font-bold">
                   {Number(deliverySequence) > 0 ? `Stop #${deliverySequence}` : 'Auto On-The-Way'}
                 </span>
               </div>
@@ -314,7 +303,7 @@ export function AddManualSubscriptionModal({
                   placeholder="0 (Auto Highway → Gate → Hostels)"
                   className="text-xs font-mono bg-white"
                 />
-                <p className="text-[10px] text-stone-500 leading-tight">
+                <p className="text-xs text-stone-500 leading-tight">
                   0 = ऑटो डिटेक्ट (हाईवे से गेट व हॉस्टल क्रम)। 1, 2, 3 = राइडर के लिए पहला/दूसरा स्टॉप।
                 </p>
               </div>
@@ -332,11 +321,11 @@ export function AddManualSubscriptionModal({
               <Label className="text-xs font-semibold text-gray-700 block mb-1.5">
                 समय / स्लॉट (Meal Slot)
               </Label>
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => setPlanType('lunch')}
-                  className={`p-3 rounded-2xl border text-left transition-all flex flex-col gap-1 ${
+                  className={`p-3 rounded-2xl border text-left transition-all flex flex-wrap items-center justify-between gap-1 ${
                     planType === 'lunch'
                       ? 'border-orange-500 bg-orange-50/80 shadow-sm'
                       : 'border-gray-200 hover:border-gray-300'
@@ -346,13 +335,13 @@ export function AddManualSubscriptionModal({
                     <Sun className="w-4 h-4 text-orange-500" />
                     <span>दोपहर (Lunch)</span>
                   </div>
-                  <span className="text-[11px] text-gray-500">1 Meal / Day (12-2 PM)</span>
+                  <span className="text-[11px] text-gray-500">11:30 AM – 2 PM</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setPlanType('dinner')}
-                  className={`p-3 rounded-2xl border text-left transition-all flex flex-col gap-1 ${
+                  className={`p-3 rounded-2xl border text-left transition-all flex flex-wrap items-center justify-between gap-1 ${
                     planType === 'dinner'
                       ? 'border-indigo-500 bg-indigo-50/80 shadow-sm'
                       : 'border-gray-200 hover:border-gray-300'
@@ -362,13 +351,13 @@ export function AddManualSubscriptionModal({
                     <Moon className="w-4 h-4 text-indigo-500" />
                     <span>रात (Dinner)</span>
                   </div>
-                  <span className="text-[11px] text-gray-500">1 Meal / Day (7-9 PM)</span>
+                  <span className="text-[11px] text-gray-500">7:30 – 10 PM</span>
                 </button>
 
                 <button
                   type="button"
                   onClick={() => setPlanType('both')}
-                  className={`p-3 rounded-2xl border text-left transition-all flex flex-col gap-1 ${
+                  className={`p-3 rounded-2xl border text-left transition-all flex flex-wrap items-center justify-between gap-1 ${
                     planType === 'both'
                       ? 'border-emerald-500 bg-emerald-50/80 shadow-sm'
                       : 'border-gray-200 hover:border-gray-300'
@@ -378,14 +367,14 @@ export function AddManualSubscriptionModal({
                     <Utensils className="w-4 h-4 text-emerald-500" />
                     <span>दोनों (Both)</span>
                   </div>
-                  <span className="text-[11px] text-gray-500">2 Meals / Day (L + D)</span>
+                  <span className="text-[11px] text-gray-500">2 meals per day</span>
                 </button>
               </div>
             </div>
 
             {/* Duration & Start Date */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="sm:col-span-2">
                 <Label htmlFor="duration" className="text-xs font-semibold text-gray-700">
                   अवधि (Duration)
                 </Label>
@@ -410,7 +399,7 @@ export function AddManualSubscriptionModal({
                     max="365"
                     value={duration}
                     onChange={(e) => setDuration(Math.max(1, Number(e.target.value) || 1))}
-                    className="w-14 text-xs font-bold rounded-xl border-gray-200 text-center"
+                    id="duration" className="w-16 px-1 text-xs font-bold rounded-xl border-gray-200 text-center"
                   />
                 </div>
               </div>
@@ -481,12 +470,12 @@ export function AddManualSubscriptionModal({
                     type="number"
                     min="1"
                     value={price}
-                    onChange={(e) => setPrice(Number(e.target.value) || 0)}
+                    onChange={(e) => setCustomPrice(e.target.value)}
                     className="pl-7 text-sm font-black text-gray-900 rounded-xl border-gray-200 focus-visible:ring-emerald-500"
                     required
                   />
                 </div>
-                <span className="text-[10px] text-gray-400 mt-0.5 block">
+                <span className="text-xs text-gray-400 mt-0.5 block">
                   Effective ~₹
                   {(
                     Number(price) /
@@ -504,7 +493,7 @@ export function AddManualSubscriptionModal({
               4. भुगतान व विशेष निर्देश (Payment & Notes)
             </span>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <Label htmlFor="paymentMethod" className="text-xs font-semibold text-gray-700">
                   Payment Method
@@ -557,7 +546,7 @@ export function AddManualSubscriptionModal({
             </div>
           </div>
 
-          <DialogFooter className="pt-3 border-t border-gray-100 flex items-center justify-between gap-3">
+          <DialogFooter className="sticky bottom-0 z-10 border-t border-stone-200 bg-white py-3 flex-row flex-wrap items-center justify-between gap-2">
             <Button
               type="button"
               variant="outline"
@@ -571,7 +560,7 @@ export function AddManualSubscriptionModal({
             <Button
               type="submit"
               disabled={loading}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-md px-5"
+              className="bg-orange-700 hover:bg-orange-800 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-md px-5"
             >
               {loading ? (
                 <>
@@ -581,7 +570,7 @@ export function AddManualSubscriptionModal({
               ) : (
                 <>
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Activate Subscription Now</span>
+                  <span>Activate plan</span>
                 </>
               )}
             </Button>
