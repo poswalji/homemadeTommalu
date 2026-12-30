@@ -40,26 +40,113 @@ import { generateMenuShareText } from '@/utils/menuShare';
 import { AiThaliImageModal, matchAiImageForMenu } from './AiThaliImageModal';
 import { composeThaliItems, parseCommaItems, extractUniqueItems } from '@/utils/menuComposition';
 
-// Popular Indian dish chips for 1-click quick setup
-const POPULAR_LUNCH_SABJIS = [
-    "Aloo Palak",
-    "Bhindi Masala",
-    "Mix Veg",
-    "Gatta Masala Curry",
-    "Aloo Gobhi Matar",
-    "Lauki Chana Dal",
-    "Rajma Masala"
-];
+const POPULAR_LUNCH_SABJIS = ["Aloo Pyaj", "Mix Veg", "Dal Palak", "Rajma", "Lauki Chana Dal", "Gajar Matar", "Aloo Matar"];
+const POPULAR_DINNER_SABJIS = ["Sev Tamatar", "Kadhi Pakoda", "Baingan Bharta", "Chole Masala", "Dal Tadka", "Aloo Shimla Mirch"];
 
-const POPULAR_DINNER_SABJIS = [
-    "Sev Tamatar",
-    "Dal Tadka",
-    "Aloo Shimla Mirch",
-    "Dum Aloo",
-    "Baingan Bharta",
-    "Kadhi Pakoda",
-    "Chole Masala"
-];
+const sideKey = (name: string) => name.trim().replace(/\s+/g, ' ').toLowerCase();
+
+function dailySides(value: string) {
+    const names = new Map<string, string>();
+    for (const item of value.split(',')) {
+        const key = sideKey(item);
+        if (key && !names.has(key)) names.set(key, item.trim());
+    }
+    return names;
+}
+
+function DailySides({ lunch, dinner, onChange }: {
+    lunch: string;
+    dinner: string;
+    onChange: (lunch: string, dinner: string) => void;
+}) {
+    const [draft, setDraft] = useState('');
+    const [target, setTarget] = useState('both');
+    const meals = { lunch: dailySides(lunch), dinner: dailySides(dinner) };
+    const rows = new Map([...meals.dinner, ...meals.lunch]);
+    const groups = [
+        { label: 'Both meals', keys: [...meals.lunch.keys()].filter(k => meals.dinner.has(k)) },
+        { label: 'Lunch only', keys: [...meals.lunch.keys()].filter(k => !meals.dinner.has(k)) },
+        { label: 'Dinner only', keys: [...meals.dinner.keys()].filter(k => !meals.lunch.has(k)) },
+    ];
+    const emit = () => onChange([...meals.lunch.values()].join(', '), [...meals.dinner.values()].join(', '));
+    const add = () => {
+        const items = dailySides(draft);
+        if (!items.size) return;
+        for (const [key, name] of items) {
+            if (target !== 'dinner' && !meals.lunch.has(key)) meals.lunch.set(key, name);
+            if (target !== 'lunch' && !meals.dinner.has(key)) meals.dinner.set(key, name);
+        }
+        emit();
+        setDraft('');
+    };
+
+    return (
+        <details className="group rounded-xl border border-stone-200 p-3 sm:p-4">
+            <summary className="cursor-pointer list-none">
+                <span className="flex items-center justify-between text-sm font-bold">
+                    Thali ke saath
+                    <span className="text-orange-800 group-open:hidden">Edit items</span>
+                    <span className="hidden text-orange-800 group-open:inline">Done</span>
+                </span>
+                <span className="mt-2 grid gap-1 text-sm group-open:hidden">
+                    {groups.map(({ label, keys }) => keys.length > 0 && (
+                        <span key={label} className="grid grid-cols-[5rem_1fr] gap-2">
+                            <span className="text-xs font-medium leading-5 text-stone-500">{label}</span>
+                            <span className="min-w-0 break-words text-stone-800">{keys.map(k => rows.get(k)).join(' · ')}</span>
+                        </span>
+                    ))}
+                    {!rows.size && 'No items added'}
+                </span>
+            </summary>
+            <table className="mt-3 w-full table-fixed text-sm">
+                <thead><tr className="text-xs">
+                    <th className="text-left text-stone-600">Item</th>
+                    <th className="w-16 text-orange-800">Lunch</th>
+                    <th className="w-16 text-indigo-800">Dinner</th>
+                </tr></thead>
+                <tbody>
+                    {[...rows].map(([key, name]) => (
+                        <tr key={key} className="border-b border-stone-100">
+                            <th scope="row" className="break-words text-left font-medium">{name}</th>
+                            {(['lunch', 'dinner'] as const).map(slot => (
+                                <td key={slot}>
+                                    <label className="flex h-11 cursor-pointer items-center justify-center">
+                                        <input type="checkbox" aria-label={name + ' ' + slot}
+                                            className="h-5 w-5 accent-orange-600"
+                                            checked={meals[slot].has(key)}
+                                            onChange={event => {
+                                                if (event.target.checked) meals[slot].set(key, name);
+                                                else meals[slot].delete(key);
+                                                emit();
+                                            }} />
+                                    </label>
+                                </td>
+                            ))}
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
+            <div className="mt-3 flex flex-wrap gap-2">
+                <input className="h-10 min-w-0 basis-full rounded-lg border px-3 text-sm sm:flex-1"
+                    aria-label="New side items" placeholder="Dal, Rice, Salad" value={draft}
+                    onChange={e => setDraft(e.target.value)}
+                    onKeyDown={e => {
+                        if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
+                            e.preventDefault();
+                            add();
+                        }
+                    }} />
+                <select aria-label="Add to" className="h-10 rounded-lg border px-2 text-sm" value={target} onChange={e => setTarget(e.target.value)}>
+                    <option value="both">Both meals</option>
+                    <option value="lunch">Lunch only</option>
+                    <option value="dinner">Dinner only</option>
+                </select>
+                <button type="button" disabled={!dailySides(draft).size} onClick={add}
+                    className="rounded-lg bg-orange-700 px-4 text-sm font-bold text-white disabled:opacity-50">+ Add</button>
+            </div>
+        </details>
+    );
+}
 
 const POPULAR_PANEER_SABJIS = [
     "Paneer Butter Masala",
@@ -68,17 +155,6 @@ const POPULAR_PANEER_SABJIS = [
     "Matar Paneer",
     "Palak Paneer",
     "Paneer Do Pyaza"
-];
-
-const COMMON_ACCOMPANIMENT_TAGS = [
-    "Dal Tadka",
-    "Steamed Rice",
-    "Green Salad",
-    "Desi Chach",
-    "Boondi Raita",
-    "Papad",
-    "Achar",
-    "Gulab Jamun"
 ];
 
 // Daily Items Checklist Item model for Admin Review & Verification
@@ -288,10 +364,10 @@ function ThaliChecklistEditor({
                     type="button"
                     onClick={onSync}
                     className={`flex items-center gap-1 font-bold hover:underline cursor-pointer ${accentClasses.syncText}`}
-                    title="Re-populate Sabji, Roti & Accompaniments from Section 1"
+                    title="Reset this checklist using lunch items and thali defaults"
                 >
                     <RotateCcw className="w-3 h-3" />
-                    Sync Daily Setup
+                    Reset from lunch
                 </button>
             </div>
 
@@ -299,7 +375,7 @@ function ThaliChecklistEditor({
             <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                 {items.length === 0 ? (
                     <div className="text-[11px] text-stone-400 p-3 text-center border border-dashed rounded-lg bg-stone-50">
-                        No items in checklist. Click <strong>Sync Daily Setup</strong> or add items below.
+                        No items in checklist. Click <strong>Reset from lunch</strong> or add items below.
                     </div>
                 ) : (
                     items.map((item) => (
@@ -590,7 +666,7 @@ export function DailyMenuEditor() {
             );
             return { ...prev, [listKey]: synced };
         });
-        toast.success(`Checklist synced from Daily Shared Menu!`);
+        toast.success(`Checklist reset using lunch items and thali defaults.`);
     };
 
     // AI Photo Studio Modal State
@@ -621,7 +697,7 @@ export function DailyMenuEditor() {
                 if (Array.isArray(items)) {
                     // Filter out roti strings so roti stays cleanly in its dedicated settings
                     const filtered = items.filter(i => !String(i).toLowerCase().includes('roti'));
-                    if (filtered.length > 0) return filtered.join(', ');
+                    return filtered.join(', ');
                 }
                 return String(items);
             };
@@ -931,7 +1007,7 @@ export function DailyMenuEditor() {
                                 )}
                             </h2>
                             <p className="text-xs text-stone-500 font-medium">
-                                Centralized menu architecture: Enter shared items once — all thalis compose automatically without duplicates.
+                                Set the menu for the selected date, then review each thali before saving.
                             </p>
                         </div>
                     </div>
@@ -1136,145 +1212,58 @@ export function DailyMenuEditor() {
                                             </span>
                                             <div>
                                                 <CardTitle className="text-base sm:text-lg font-black text-stone-900">
-                                                    Section 1: Daily Shared Menu Setup
+                                                    Daily menu
                                                 </CardTitle>
-                                                <p className="text-xs text-stone-500 font-medium">
-                                                    Configure today's common sabji, accompaniments, and bread settings. These automatically flow into all thalis.
-                                                </p>
                                             </div>
                                         </div>
-                                        <Badge variant="outline" className="text-[11px] font-bold border-orange-200 text-orange-800 bg-orange-50">
-                                            Centralized Master Menu
-                                        </Badge>
                                     </div>
                                 </CardHeader>
 
                                 <CardContent className="p-4 sm:p-6 space-y-5">
-                                    {/* 2 Independent Columns: Lunch vs Dinner */}
-                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-                                        {/* 1. LUNCH SHARED MENU */}
-                                        <div className="bg-orange-50/30 rounded-2xl p-4 border border-orange-200/70 space-y-3.5">
-                                            <div className="flex items-center justify-between border-b border-orange-100 pb-2">
-                                                <label className="text-xs font-black text-orange-950 uppercase tracking-wide flex items-center gap-1.5">
-                                                    <Sun className="w-4 h-4 text-orange-600" />
-                                                    ☀️ Lunch Sabji & Items (11:30 AM–2:00 PM)
-                                                </label>
-                                                <span className="text-[10px] font-bold text-orange-700 bg-orange-100/80 px-2 py-0.5 rounded">
-                                                    Pre-orders & Daily
-                                                </span>
-                                            </div>
-
-                                            {/* Lunch Sabji Input */}
-                                            <div className="space-y-1.5">
-                                                <label className="text-xs font-bold text-stone-700">Lunch Seasonal Sabji</label>
-                                                <Input
-                                                    value={menuForm.lunchSabji}
-                                                    onChange={(e) => setMenuForm({ ...menuForm, lunchSabji: e.target.value })}
-                                                    placeholder="e.g. Aloo Palak / Bhindi Masala"
-                                                    className="font-bold text-sm bg-white"
-                                                />
-                                                {/* 1-Click Sabji Chips */}
-                                                <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                                                    <span className="text-[10px] font-bold text-stone-400">Quick:</span>
-                                                    {POPULAR_LUNCH_SABJIS.map(dish => (
-                                                        <button
-                                                            key={dish}
-                                                            type="button"
-                                                            onClick={() => setMenuForm(prev => ({ ...prev, lunchSabji: dish }))}
-                                                            className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white hover:bg-orange-100 text-stone-700 hover:text-orange-900 border border-stone-200 transition-colors cursor-pointer"
-                                                        >
-                                                            {dish}
-                                                        </button>
-                                                    ))}
+                                    <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                                        {(['lunch', 'dinner'] as const).map(slot => {
+                                            const lunch = slot === 'lunch';
+                                            const field = lunch ? 'lunchSabji' : 'dinnerSabji';
+                                            const dishes = lunch ? POPULAR_LUNCH_SABJIS : POPULAR_DINNER_SABJIS;
+                                            const choose = (dish: string) => setMenuForm(prev => ({ ...prev, [field]: dish }));
+                                            return (
+                                                <div key={slot} className={lunch
+                                                    ? "min-w-0 rounded-xl border border-orange-200 bg-orange-50 p-3 sm:p-4"
+                                                    : "min-w-0 rounded-xl border border-indigo-200 bg-indigo-50 p-3 sm:p-4"}>
+                                                    <label htmlFor={field} className="flex flex-wrap items-center justify-between gap-1">
+                                                        <span className="flex items-center gap-2 text-sm font-bold">
+                                                            {lunch ? <Sun size={18} className="text-orange-700" /> : <Moon size={18} className="text-indigo-700" />}
+                                                            {lunch ? 'Lunch sabji' : 'Dinner sabji'}
+                                                        </span>
+                                                        <span className="text-xs font-medium text-stone-600">{lunch ? '11:30 AM–2 PM' : '7:30–10 PM'}</span>
+                                                    </label>
+                                                    <input id={field} list={field + '-options'} value={menuForm[field]}
+                                                        onChange={e => choose(e.target.value)} placeholder={lunch ? 'Aloo Pyaj' : 'Sev Tamatar'}
+                                                        className="my-2 h-11 w-full rounded-lg border border-stone-300 bg-white px-3 text-base font-semibold" />
+                                                    <datalist id={field + '-options'}>
+                                                        {dishes.map(dish => <option key={dish} value={dish} />)}
+                                                    </datalist>
+                                                    <div className="flex flex-wrap gap-1.5">
+                                                        {dishes.slice(0, 3).map(dish => (
+                                                            <button key={dish} type="button" onClick={() => choose(dish)}
+                                                                aria-pressed={menuForm[field] === dish}
+                                                                className="min-h-9 rounded-full border border-stone-200 bg-white px-3 text-xs font-medium hover:border-stone-500 aria-pressed:bg-stone-900 aria-pressed:text-white">
+                                                                {dish}
+                                                            </button>
+                                                        ))}
+                                                    </div>
                                                 </div>
-                                            </div>
-
-                                            {/* Lunch Accompaniments Input */}
-                                            <div className="space-y-1.5 pt-1">
-                                                <label className="text-xs font-bold text-stone-700 flex items-center justify-between">
-                                                    <span>Lunch Accompaniments (Common Items)</span>
-                                                    <span className="text-[10px] text-stone-400 font-normal">Comma-separated</span>
-                                                </label>
-                                                <Input
-                                                    value={menuForm.lunchItemsList}
-                                                    onChange={(e) => setMenuForm({ ...menuForm, lunchItemsList: e.target.value })}
-                                                    placeholder="Dal Tadka, Steamed Rice, Green Salad, Desi Chach"
-                                                    className="text-xs bg-white font-medium"
-                                                />
-                                                <p className="text-[11px] text-stone-500">
-                                                    💡 e.g. <em>Dal Tadka, Steamed Rice, Green Salad, Desi Chach</em>. Admin checks/unchecks these in each thali below.
-                                                </p>
-                                            </div>
-                                        </div>
-
-                                        {/* 2. DINNER SHARED MENU */}
-                                        <div className="bg-indigo-50/30 rounded-2xl p-4 border border-indigo-200/70 space-y-3.5">
-                                            <div className="flex items-center justify-between border-b border-indigo-100 pb-2">
-                                                <label className="text-xs font-black text-indigo-950 uppercase tracking-wide flex items-center gap-1.5">
-                                                    <Moon className="w-4 h-4 text-indigo-600" />
-                                                    🌙 Dinner Sabji & Items (7:30 PM–10:00 PM)
-                                                </label>
-                                                <span className="text-[10px] font-bold text-indigo-700 bg-indigo-100/80 px-2 py-0.5 rounded">
-                                                    Evening Slot
-                                                </span>
-                                            </div>
-
-                                            {/* Dinner Sabji Input */}
-                                            <div className="space-y-1.5">
-                                                <label className="text-xs font-bold text-stone-700">Dinner Seasonal Sabji</label>
-                                                <Input
-                                                    value={menuForm.dinnerSabji}
-                                                    onChange={(e) => setMenuForm({ ...menuForm, dinnerSabji: e.target.value })}
-                                                    placeholder="e.g. Sev Tamatar / Dal Tadka"
-                                                    className="font-bold text-sm bg-white"
-                                                />
-                                                {/* 1-Click Sabji Chips */}
-                                                <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                                                    <span className="text-[10px] font-bold text-stone-400">Quick:</span>
-                                                    {POPULAR_DINNER_SABJIS.map(dish => (
-                                                        <button
-                                                            key={dish}
-                                                            type="button"
-                                                            onClick={() => setMenuForm(prev => ({ ...prev, dinnerSabji: dish }))}
-                                                            className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-white hover:bg-indigo-100 text-stone-700 hover:text-indigo-900 border border-stone-200 transition-colors cursor-pointer"
-                                                        >
-                                                            {dish}
-                                                        </button>
-                                                    ))}
-                                                </div>
-                                            </div>
-
-                                            {/* Dinner Accompaniments Input */}
-                                            <div className="space-y-1.5 pt-1">
-                                                <label className="text-xs font-bold text-stone-700 flex items-center justify-between">
-                                                    <span>Dinner Accompaniments (Common Items)</span>
-                                                    <span className="text-[10px] text-stone-400 font-normal">Comma-separated</span>
-                                                </label>
-                                                <Input
-                                                    value={menuForm.dinnerItemsList}
-                                                    onChange={(e) => setMenuForm({ ...menuForm, dinnerItemsList: e.target.value })}
-                                                    placeholder="Dal Tadka, Steamed Rice, Green Salad"
-                                                    className="text-xs bg-white font-medium"
-                                                />
-                                                <p className="text-[11px] text-stone-500">
-                                                    💡 e.g. <em>Dal Tadka, Steamed Rice, Green Salad</em>. (Chach is excluded for dinner).
-                                                </p>
-                                            </div>
-                                        </div>
+                                            );
+                                        })}
                                     </div>
+                                    <DailySides key={dateStr} lunch={menuForm.lunchItemsList} dinner={menuForm.dinnerItemsList}
+                                        onChange={(lunchItemsList, dinnerItemsList) => setMenuForm(prev => ({ ...prev, lunchItemsList, dinnerItemsList }))} />
 
-                                    {/* 3. ROTI CONFIGURATION STRIP */}
-                                    <div className="bg-stone-50 p-4 rounded-xl border border-stone-200/80">
-                                        <div className="flex items-center justify-between mb-3">
-                                            <span className="text-xs font-black text-stone-800 uppercase tracking-wide flex items-center gap-1.5">
-                                                🥖 Roti & Bread Configuration
-                                            </span>
-                                            <span className="text-[11px] text-stone-500">
-                                                Default bread configuration for daily thalis
-                                            </span>
-                                        </div>
-
-                                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                                    <details className="rounded-xl border border-stone-200 p-3 sm:p-4">
+                                        <summary className="cursor-pointer text-sm font-bold">
+                                            Roti <span className="ml-2 font-medium text-stone-600">{menuForm.rotiQty} {menuForm.rotiType} · Extra ₹{menuForm.extraRotiPrice}</span>
+                                        </summary>
+                                        <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
                                             <div className="space-y-1">
                                                 <label className="text-xs font-bold text-stone-700">Roti Type</label>
                                                 <Input
@@ -1305,7 +1294,7 @@ export function DailyMenuEditor() {
                                                 />
                                             </div>
                                         </div>
-                                    </div>
+                                    </details>
                                 </CardContent>
                             </Card>
 
@@ -1317,15 +1306,12 @@ export function DailyMenuEditor() {
                                     <div>
                                         <h3 className="text-lg font-black text-stone-900 flex items-center gap-2">
                                             <Utensils className="w-5 h-5 text-orange-600" />
-                                            Section 2: Weekday Thali Management (Monday–Saturday)
+                                            Thalis · Monday to Saturday
                                         </h3>
                                         <p className="text-xs text-stone-500 font-medium">
-                                            Configure prices, photos, and review the <strong>Daily Items Checklist</strong>. Every item must be checked by the admin daily before being included in customer orders!
+                                            Review each thali separately. Only checked items are included.
                                         </p>
                                     </div>
-                                    <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 text-xs font-bold shrink-0">
-                                        ✓ Admin Daily Check Active
-                                    </Badge>
                                 </div>
 
                                 <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
@@ -1431,19 +1417,24 @@ export function DailyMenuEditor() {
                                             </div>
 
                                             {/* Daily Items Checklist (Admin Daily Check) */}
-                                            <ThaliChecklistEditor
-                                                title="Daily Included Items (Admin Check)"
-                                                subtitle="Check items to include in today's Regular Thali. Unchecked items won't be added."
-                                                items={menuForm.regularChecklist || []}
-                                                accentColor="orange"
-                                                onToggle={(id) => toggleItemChecked('regular', id)}
-                                                onRemove={(id) => removeItemFromChecklist('regular', id)}
-                                                onCheckAll={(checked) => setAllChecked('regular', checked)}
-                                                onSync={() => syncFromSharedMenu('regular')}
-                                                newItemValue={newChecklistInputs.regular}
-                                                onNewItemChange={(val) => setNewChecklistInputs(prev => ({ ...prev, regular: val }))}
-                                                onAddNewItem={() => addNewItemToChecklist('regular')}
-                                            />
+                                            <details className="rounded-lg border border-stone-200">
+                                                <summary className="cursor-pointer p-3 text-sm font-bold">
+                                                    Thali items · {menuForm.regularChecklist.filter(item => item.checked).length} selected
+                                                </summary>
+                                                <ThaliChecklistEditor
+                                                    title="Daily Included Items (Admin Check)"
+                                                    subtitle="Check items to include in today's Regular Thali. Unchecked items won't be added."
+                                                    items={menuForm.regularChecklist || []}
+                                                    accentColor="orange"
+                                                    onToggle={(id) => toggleItemChecked('regular', id)}
+                                                    onRemove={(id) => removeItemFromChecklist('regular', id)}
+                                                    onCheckAll={(checked) => setAllChecked('regular', checked)}
+                                                    onSync={() => syncFromSharedMenu('regular')}
+                                                    newItemValue={newChecklistInputs.regular}
+                                                    onNewItemChange={(val) => setNewChecklistInputs(prev => ({ ...prev, regular: val }))}
+                                                    onAddNewItem={() => addNewItemToChecklist('regular')}
+                                                />
+                                            </details>
                                         </div>
                                     </div>
 
@@ -1549,19 +1540,24 @@ export function DailyMenuEditor() {
                                             </div>
 
                                             {/* Daily Items Checklist (Admin Daily Check) */}
-                                            <ThaliChecklistEditor
-                                                title="Daily Included Items (Admin Check)"
-                                                subtitle="Check items to include in today's Desi Special Thali. Unchecked items won't be added."
-                                                items={menuForm.desiChecklist || []}
-                                                accentColor="amber"
-                                                onToggle={(id) => toggleItemChecked('desiSpecial', id)}
-                                                onRemove={(id) => removeItemFromChecklist('desiSpecial', id)}
-                                                onCheckAll={(checked) => setAllChecked('desiSpecial', checked)}
-                                                onSync={() => syncFromSharedMenu('desiSpecial')}
-                                                newItemValue={newChecklistInputs.desiSpecial}
-                                                onNewItemChange={(val) => setNewChecklistInputs(prev => ({ ...prev, desiSpecial: val }))}
-                                                onAddNewItem={() => addNewItemToChecklist('desiSpecial')}
-                                            />
+                                            <details className="rounded-lg border border-stone-200">
+                                                <summary className="cursor-pointer p-3 text-sm font-bold">
+                                                    Thali items · {menuForm.desiChecklist.filter(item => item.checked).length} selected
+                                                </summary>
+                                                <ThaliChecklistEditor
+                                                    title="Daily Included Items (Admin Check)"
+                                                    subtitle="Check items to include in today's Desi Special Thali. Unchecked items won't be added."
+                                                    items={menuForm.desiChecklist || []}
+                                                    accentColor="amber"
+                                                    onToggle={(id) => toggleItemChecked('desiSpecial', id)}
+                                                    onRemove={(id) => removeItemFromChecklist('desiSpecial', id)}
+                                                    onCheckAll={(checked) => setAllChecked('desiSpecial', checked)}
+                                                    onSync={() => syncFromSharedMenu('desiSpecial')}
+                                                    newItemValue={newChecklistInputs.desiSpecial}
+                                                    onNewItemChange={(val) => setNewChecklistInputs(prev => ({ ...prev, desiSpecial: val }))}
+                                                    onAddNewItem={() => addNewItemToChecklist('desiSpecial')}
+                                                />
+                                            </details>
                                         </div>
                                     </div>
 
@@ -1690,19 +1686,24 @@ export function DailyMenuEditor() {
                                             </div>
 
                                             {/* Daily Items Checklist (Admin Daily Check) */}
-                                            <ThaliChecklistEditor
-                                                title="Daily Included Items (Admin Check)"
-                                                subtitle="Check items to include in today's Paneer Special Thali. Unchecked items won't be added."
-                                                items={menuForm.paneerChecklist || []}
-                                                accentColor="purple"
-                                                onToggle={(id) => toggleItemChecked('paneerSpecial', id)}
-                                                onRemove={(id) => removeItemFromChecklist('paneerSpecial', id)}
-                                                onCheckAll={(checked) => setAllChecked('paneerSpecial', checked)}
-                                                onSync={() => syncFromSharedMenu('paneerSpecial')}
-                                                newItemValue={newChecklistInputs.paneerSpecial}
-                                                onNewItemChange={(val) => setNewChecklistInputs(prev => ({ ...prev, paneerSpecial: val }))}
-                                                onAddNewItem={() => addNewItemToChecklist('paneerSpecial')}
-                                            />
+                                            <details className="rounded-lg border border-stone-200">
+                                                <summary className="cursor-pointer p-3 text-sm font-bold">
+                                                    Thali items · {menuForm.paneerChecklist.filter(item => item.checked).length} selected
+                                                </summary>
+                                                <ThaliChecklistEditor
+                                                    title="Daily Included Items (Admin Check)"
+                                                    subtitle="Check items to include in today's Paneer Special Thali. Unchecked items won't be added."
+                                                    items={menuForm.paneerChecklist || []}
+                                                    accentColor="purple"
+                                                    onToggle={(id) => toggleItemChecked('paneerSpecial', id)}
+                                                    onRemove={(id) => removeItemFromChecklist('paneerSpecial', id)}
+                                                    onCheckAll={(checked) => setAllChecked('paneerSpecial', checked)}
+                                                    onSync={() => syncFromSharedMenu('paneerSpecial')}
+                                                    newItemValue={newChecklistInputs.paneerSpecial}
+                                                    onNewItemChange={(val) => setNewChecklistInputs(prev => ({ ...prev, paneerSpecial: val }))}
+                                                    onAddNewItem={() => addNewItemToChecklist('paneerSpecial')}
+                                                />
+                                            </details>
                                         </div>
                                     </div>
                                 </div>
