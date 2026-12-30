@@ -127,7 +127,7 @@ export function HomemadeSection() {
             themeBorder: "border-stone-200 hover:border-orange-300",
             activeBorder: "border-orange-500 ring-2 ring-orange-500/20 bg-orange-50/20",
             tagline: "Homely, balanced daily meal",
-            image: state.thalis?.regular?.image || "/thali-regular.jpg",
+            image: (selectedSlot === "Dinner" && state.thalis?.regular?.dinnerImage) || state.thalis?.regular?.image || "/thali-regular.jpg",
             ingredients: regularIngredients
         },
         {
@@ -140,7 +140,7 @@ export function HomemadeSection() {
             themeBorder: "border-amber-200 hover:border-amber-400",
             activeBorder: "border-amber-500 ring-2 ring-amber-500/20 bg-amber-50/30",
             tagline: "Rich aroma with Desi Ghee Roti & Chutney",
-            image: state.thalis?.desiSpecial?.image || "/thali-desi.jpg",
+            image: (selectedSlot === "Dinner" && state.thalis?.desiSpecial?.dinnerImage) || state.thalis?.desiSpecial?.image || "/thali-desi.jpg",
             ingredients: desiIngredients
         },
         {
@@ -153,7 +153,7 @@ export function HomemadeSection() {
             themeBorder: "border-purple-200 hover:border-purple-400",
             activeBorder: "border-purple-500 ring-2 ring-purple-500/20 bg-purple-50/30",
             tagline: "Premium paneer feast with Gulab Jamun",
-            image: state.thalis?.paneerSpecial?.image || "/thali-paneer.jpg",
+            image: (selectedSlot === "Dinner" && state.thalis?.paneerSpecial?.dinnerImage) || state.thalis?.paneerSpecial?.image || "/thali-paneer.jpg",
             ingredients: paneerIngredients
         }
     ];
