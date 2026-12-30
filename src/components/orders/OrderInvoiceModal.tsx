@@ -112,6 +112,7 @@ export function OrderInvoiceModal({
   const orderNumber = orderReference(order);
   const orderDate = order.createdAt || order.orderTime || new Date().toISOString();
   const formattedDate = new Date(orderDate).toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
     day: 'numeric',
     month: 'short',
     year: 'numeric',
