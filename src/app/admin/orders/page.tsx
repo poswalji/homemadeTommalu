@@ -1,380 +1,472 @@
 'use client';
-import { useState, useEffect } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Badge } from '@/components/ui/badge';
-import { Button } from '@/components/ui/button';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Search, Package, MapPin, Phone, Loader2, ListFilter, Clock, CheckCircle2, Truck, Check, Users, User, Plus, MessageCircle, Printer } from 'lucide-react';
+
+import { useState, useEffect, useRef } from 'react';
+import {
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  MapPin,
+  Moon,
+  Package,
+  Phone,
+  Plus,
+  ReceiptText,
+  RefreshCw,
+  Search,
+  Sun,
+  Utensils,
+} from 'lucide-react';
 import { useAdminHomemadeFoodOrders, useUpdateHomemadeFoodOrderStatus } from '@/hooks/api';
-import { toast } from 'sonner';
-import { Input } from '@/components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogTitle, DialogHeader, DialogTrigger } from '@/components/ui/dialog';
-import { Textarea } from '@/components/ui/textarea';
-import { Label } from '@/components/ui/label';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { AddManualOrderModal } from '@/components/admin/orders/AddManualOrderModal';
 import { OrderInvoiceModal } from '@/components/orders/OrderInvoiceModal';
 import { DiscountBreakdown, rupees } from '@/components/admin/DiscountBreakdown';
+import { orderReference } from '@/lib/order-reference';
 import Link from 'next/link';
+import { toast } from 'sonner';
+
+import { getStage, stages } from './order-stages';
+const reset = { status: 'all', area: 'all', mealType: 'all', search: '', page: 1, limit: 50 };
+const button =
+  'inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold transition-colors focus-visible:outline-orange-700 disabled:cursor-default disabled:opacity-50';
+const primary = button + ' bg-orange-700 text-white hover:bg-orange-800';
+const secondary = button + ' border border-stone-200 bg-white text-stone-800 hover:bg-stone-50';
+const field =
+  'min-h-11 w-full min-w-0 rounded-xl border border-stone-200 bg-white px-3 text-stone-800 focus:outline-orange-700';
+const dateFormat = new Intl.DateTimeFormat('en-IN', {
+  day: 'numeric',
+  month: 'short',
+  year: '2-digit',
+  hour: 'numeric',
+  minute: '2-digit',
+  timeZone: 'Asia/Kolkata',
+});
+const meals = [
+  { id: 'all', label: 'All meals', icon: Utensils },
+  { id: 'lunch', label: 'Lunch', icon: Sun },
+  { id: 'dinner', label: 'Dinner', icon: Moon },
+];
+const methods: Record<string, string> = {
+  cash_on_delivery: 'COD',
+  whatsapp_upi: 'UPI',
+  upi: 'UPI',
+  online: 'Online',
+  cod: 'COD',
+};
 
 export default function AdminOrdersPage() {
-    const [filters, setFilters] = useState({
-        status: 'all',
-        area: 'all',
-        mealType: 'all',
-        search: '',
-        page: 1,
-        limit: 50,
-    });
-
-    const [searchInput, setSearchInput] = useState('');
-    const [isManualOrderModalOpen, setIsManualOrderModalOpen] = useState(false);
-    const [invoiceOrder, setInvoiceOrder] = useState<any | null>(null);
-
-    // Debounce search
-    useEffect(() => {
-        const timeout = setTimeout(() => {
-            setFilters(prev => ({ ...prev, search: searchInput, page: 1 }));
-        }, 500);
-        return () => clearTimeout(timeout);
-    }, [searchInput]);
-
-    const { data: ordersData, isLoading, refetch } = useAdminHomemadeFoodOrders({
-        status: filters.status !== 'all' ? filters.status : undefined,
-        area: filters.area !== 'all' ? filters.area : undefined,
-        mealType: filters.mealType !== 'all' ? filters.mealType : undefined,
-        search: filters.search || undefined,
-        page: filters.page,
-        limit: filters.limit,
-    });
-
-    const orders = ordersData?.data || [];
-    const updateOrderStatus = useUpdateHomemadeFoodOrderStatus();
-
-    const [isStatusDialogOpen, setIsStatusDialogOpen] = useState(false);
-    const [selectedOrder, setSelectedOrder] = useState<any>(null);
-    const [adminNotes, setAdminNotes] = useState('');
-    const [newStatus, setNewStatus] = useState('');
-
-    const handleQuickStatusUpdate = (orderId: string, status: any) => {
-        updateOrderStatus.mutate({ id: orderId, data: { status, adminNotes: '' } }, {
-            onSuccess: () => {
-                toast.success(`Order marked as ${status}`);
-                refetch();
-            },
-            onError: () => toast.error("Failed to update order status")
-        });
-    };
-
-    const handleFullStatusUpdate = () => {
-        if (!selectedOrder || !newStatus) return;
-        updateOrderStatus.mutate({ id: selectedOrder.id || selectedOrder._id, data: { status: newStatus as any, adminNotes } }, {
-            onSuccess: () => {
-                setIsStatusDialogOpen(false);
-                toast.success("Order status updated successfully");
-                setSelectedOrder(null);
-                setAdminNotes('');
-                refetch();
-            },
-            onError: () => toast.error("Failed to update order status")
-        });
-    };
-
-    const getStatusColor = (status: string) => {
-        switch (status?.toUpperCase()) {
-            case 'NEW':
-            case 'PENDING': return 'bg-blue-100 text-blue-800';
-            case 'ACCEPTED':
-            case 'CONFIRMED': return 'bg-indigo-100 text-indigo-800';
-            case 'PREPARING': return 'bg-yellow-100 text-yellow-800';
-            case 'READY': return 'bg-orange-100 text-orange-800';
-            case 'OUT_FOR_DELIVERY':
-            case 'OUTFORDELIVERY': return 'bg-purple-100 text-purple-800';
-            case 'DELIVERED': return 'bg-green-100 text-green-800';
-            case 'CANCELLED':
-            case 'REJECTED': return 'bg-red-100 text-red-800';
-            default: return 'bg-gray-100 text-gray-800';
-        }
-    };
-
-    return (
-        <div className="space-y-6 pb-10 max-w-7xl mx-auto">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                <div>
-                    <h1 className="text-2xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
-                        <Package className="w-6 h-6 text-orange-600" />
-                        Order Management
-                    </h1>
-                    <p className="text-sm text-gray-500 mt-1">Manage and track all customer orders in real-time.</p>
-                </div>
-                <Button
-                    onClick={() => setIsManualOrderModalOpen(true)}
-                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-sm flex items-center gap-2 cursor-pointer"
-                >
-                    <Plus className="h-4 w-4" />
-                    <MessageCircle className="h-4 w-4" />
-                    + Create WhatsApp Order
-                </Button>
-            </div>
-
-            {/* Filters Section */}
-            <Card className="border-stone-200 shadow-sm">
-                <CardContent className="p-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-                        <div className="relative">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
-                            <Input
-                                placeholder="Name, phone, ID or coupon"
-                                value={searchInput}
-                                onChange={(e) => setSearchInput(e.target.value)}
-                                className="pl-9 bg-gray-50"
-                            />
-                        </div>
-                        
-                        <Select value={filters.status} onValueChange={(val) => setFilters(p => ({ ...p, status: val, page: 1 }))}>
-                            <SelectTrigger className="bg-gray-50"><SelectValue placeholder="Status" /></SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">All Statuses</SelectItem>
-                                <SelectItem value="pending">New</SelectItem>
-                                <SelectItem value="confirmed">Accepted</SelectItem>
-                                <SelectItem value="preparing">Preparing</SelectItem>
-                                <SelectItem value="ready">Ready</SelectItem>
-                                <SelectItem value="out_for_delivery">Out for Delivery</SelectItem>
-                                <SelectItem value="delivered">Delivered</SelectItem>
-                                <SelectItem value="cancelled">Cancelled</SelectItem>
-                            </SelectContent>
-                        </Select>
-
-                        <Select value={filters.mealType} onValueChange={(val) => setFilters(p => ({ ...p, mealType: val, page: 1 }))}>
-                            <SelectTrigger className="bg-gray-50"><SelectValue placeholder="Meal Type" /></SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">All Meals</SelectItem>
-                                <SelectItem value="lunch">Lunch</SelectItem>
-                                <SelectItem value="dinner">Dinner</SelectItem>
-                            </SelectContent>
-                        </Select>
-
-                        <Select value={filters.area} onValueChange={(val) => setFilters(p => ({ ...p, area: val, page: 1 }))}>
-                            <SelectTrigger className="bg-gray-50"><SelectValue placeholder="Area" /></SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="all">All Areas</SelectItem>
-                                <SelectItem value="nims">NIMS</SelectItem>
-                                <SelectItem value="achrol">Achrol</SelectItem>
-                                <SelectItem value="chomu">Chomu</SelectItem>
-                                <SelectItem value="other">Other</SelectItem>
-                            </SelectContent>
-                        </Select>
-                    </div>
-                </CardContent>
-            </Card>
-
-            {/* Orders List */}
-            {isLoading ? (
-                <div className="space-y-4">
-                    {[1, 2, 3].map(i => <Skeleton key={i} className="h-32 w-full rounded-xl" />)}
-                </div>
-            ) : orders.length === 0 ? (
-                <div className="text-center py-20 bg-white rounded-xl border border-dashed border-gray-300">
-                    <Package className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-                    <h3 className="text-lg font-medium text-gray-900">No orders found</h3>
-                    <p className="text-gray-500">Try adjusting your filters</p>
-                </div>
-            ) : (
-                <div className="grid grid-cols-1 gap-4">
-                    {orders.map((order: any) => (
-                        <Card key={order.id || order._id} className="overflow-hidden border-stone-200 hover:shadow-md transition-shadow">
-                            <CardContent className="p-0">
-                                <div className="flex flex-col md:flex-row">
-                                    {/* Left: Info */}
-                                    <div className="flex-1 p-5 border-b md:border-b-0 md:border-r border-stone-100">
-                                        <div className="flex justify-between items-start mb-3">
-                                            <div>
-                                                <div className="flex items-center gap-2 mb-1">
-                                                    <span className="font-mono text-sm font-bold text-gray-900">
-                                                        #{order.orderNumber}
-                                                    </span>
-                                                    <Badge className={`${getStatusColor(order.status)} border-0 font-semibold uppercase text-[10px] tracking-wider`}>
-                                                        {order.status}
-                                                    </Badge>
-                                                    <DiscountBreakdown order={order} compact />
-                                                    {order.mealType && (
-                                                        <Badge variant="outline" className="text-stone-500 border-stone-200 text-[10px]">
-                                                            {order.mealType}
-                                                        </Badge>
-                                                    )}
-                                                </div>
-                                                <div className="text-xs text-gray-500">
-                                                    {new Date(order.createdAt).toLocaleString('en-IN', {
-                                                        day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
-                                                    })}
-                                                </div>
-                                            </div>
-                                            <div className="text-right">
-                                                <div className="text-lg font-bold text-orange-600">{rupees(order.total ?? order.finalAmount)}</div>
-                                                <div className="text-xs font-medium text-stone-500 uppercase">{order.paymentMethod?.replace(/_/g, ' ') || 'COD'}</div>
-                                            </div>
-                                        </div>
-
-                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
-                                            <div className="space-y-1.5">
-                                                <div className="flex items-center gap-2 text-sm">
-                                                    <Users className="w-4 h-4 text-stone-400" />
-                                                    <span className="font-medium text-stone-700">{order.customer?.name || order.customerName}</span>
-                                                </div>
-                                                <div className="flex items-center gap-2 text-sm">
-                                                    <Phone className="w-4 h-4 text-stone-400" />
-                                                    <span className="text-stone-600">{order.customer?.phone || order.mobileNumber}</span>
-                                                </div>
-                                                <div className="flex items-start gap-2 text-sm">
-                                                    <MapPin className="w-4 h-4 text-stone-400 mt-0.5" />
-                                                    <span className="text-stone-600 line-clamp-2">{order.deliveryAddress?.street || 'No address'}</span>
-                                                </div>
-                                            </div>
-
-                                            <div className="bg-orange-50/50 p-3 rounded-lg border border-orange-100/50">
-                                                <h4 className="text-xs font-semibold text-orange-800 mb-2 uppercase tracking-wide">Order Items</h4>
-                                                <ul className="text-sm space-y-1">
-                                                    {order.items?.map((item: any, idx: number) => (
-                                                        <li key={idx} className="flex justify-between text-stone-700">
-                                                            <span>{item.quantity} × {item.name}</span>
-                                                        </li>
-                                                    )) || (
-                                                        <li className="flex justify-between text-stone-700">
-                                                            <span>{order.quantity} × {order.foodName}</span>
-                                                        </li>
-                                                    )}
-                                                </ul>
-                                                {order.specialInstructions && (
-                                                    <div className="mt-2 text-xs text-red-600 font-medium bg-red-50 p-1.5 rounded">
-                                                        Note: {order.specialInstructions}
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
-
-                                    {/* Right: Actions */}
-                                    <div className="w-full md:w-56 bg-stone-50 p-4 flex flex-col justify-center gap-2">
-                                        <div className="grid grid-cols-2 gap-1.5 w-full">
-                                            <Link href={`/admin/orders/${order.id || order._id}`} className="w-full">
-                                                <Button variant="outline" size="sm" className="w-full bg-white text-xs h-8">Details</Button>
-                                            </Link>
-                                            <Button
-                                                variant="outline"
-                                                size="sm"
-                                                onClick={() => setInvoiceOrder(order)}
-                                                className="w-full bg-white hover:bg-stone-100 text-stone-800 border-stone-300 gap-1 text-xs h-8 cursor-pointer"
-                                            >
-                                                <Printer className="w-3 h-3 text-orange-600" />
-                                                Bill
-                                            </Button>
-                                        </div>
-
-                                        {(order.status?.toUpperCase() === 'NEW' || order.status?.toUpperCase() === 'PENDING') && (
-                                            <Button onClick={() => handleQuickStatusUpdate(order.id || order._id, 'Confirmed')} disabled={updateOrderStatus.isPending} className="w-full bg-indigo-600 hover:bg-indigo-700">
-                                                <CheckCircle2 className="w-4 h-4 mr-2" /> Accept Order
-                                            </Button>
-                                        )}
-                                        {(order.status?.toUpperCase() === 'ACCEPTED' || order.status?.toUpperCase() === 'CONFIRMED') && (
-                                            <Button onClick={() => handleQuickStatusUpdate(order.id || order._id, 'preparing')} disabled={updateOrderStatus.isPending} className="w-full bg-yellow-600 hover:bg-yellow-700">
-                                                Start Preparing
-                                            </Button>
-                                        )}
-                                        {order.status?.toUpperCase() === 'PREPARING' && (
-                                            <Button onClick={() => handleQuickStatusUpdate(order.id || order._id, 'ready')} disabled={updateOrderStatus.isPending} className="w-full bg-orange-600 hover:bg-orange-700">
-                                                Mark Ready
-                                            </Button>
-                                        )}
-                                        {order.status?.toUpperCase() === 'READY' && (
-                                            <Button onClick={() => handleQuickStatusUpdate(order.id || order._id, 'OutForDelivery')} disabled={updateOrderStatus.isPending} className="w-full bg-purple-600 hover:bg-purple-700">
-                                                <Truck className="w-4 h-4 mr-2" /> Out for Delivery
-                                            </Button>
-                                        )}
-                                        {(order.status?.toUpperCase() === 'OUT_FOR_DELIVERY' || order.status?.toUpperCase() === 'OUTFORDELIVERY') && (
-                                            <Button onClick={() => handleQuickStatusUpdate(order.id || order._id, 'Delivered')} disabled={updateOrderStatus.isPending} className="w-full bg-green-600 hover:bg-green-700">
-                                                <Check className="w-4 h-4 mr-2" /> Mark Delivered
-                                            </Button>
-                                        )}
-
-                                        <Dialog open={isStatusDialogOpen && selectedOrder?.id === (order.id || order._id)} onOpenChange={(open) => {
-                                            setIsStatusDialogOpen(open);
-                                            if (open) {
-                                                setSelectedOrder(order);
-                                                setNewStatus(order.originalStatus || order.status);
-                                                setAdminNotes(order.adminNotes || '');
-                                            }
-                                        }}>
-                                            <DialogTrigger asChild>
-                                                <Button variant="ghost" className="w-full text-xs text-stone-500 hover:text-stone-900">
-                                                    Update Status manually
-                                                </Button>
-                                            </DialogTrigger>
-                                            <DialogContent>
-                                                <DialogHeader>
-                                                    <DialogTitle>Update Order #{order.orderNumber}</DialogTitle>
-                                                </DialogHeader>
-                                                <div className="space-y-4 py-4">
-                                                    <div className="space-y-2">
-                                                        <Label>Status</Label>
-                                                        <Select value={newStatus} onValueChange={setNewStatus}>
-                                                            <SelectTrigger>
-                                                                <SelectValue />
-                                                            </SelectTrigger>
-                                                            <SelectContent>
-                                                                <SelectItem value="Pending">New / Pending</SelectItem>
-                                                                <SelectItem value="Confirmed">Accepted</SelectItem>
-                                                                <SelectItem value="preparing">Preparing</SelectItem>
-                                                                <SelectItem value="ready">Ready</SelectItem>
-                                                                <SelectItem value="OutForDelivery">Out for Delivery</SelectItem>
-                                                                <SelectItem value="Delivered">Delivered</SelectItem>
-                                                                <SelectItem value="Cancelled">Cancelled</SelectItem>
-                                                            </SelectContent>
-                                                        </Select>
-                                                    </div>
-                                                    <div className="space-y-2">
-                                                        <Label>Admin Notes (Reason for cancel, delay, etc.)</Label>
-                                                        <Textarea 
-                                                            placeholder="Optional internal notes..."
-                                                            value={adminNotes}
-                                                            onChange={(e) => setAdminNotes(e.target.value)}
-                                                        />
-                                                    </div>
-                                                    <Button onClick={handleFullStatusUpdate} className="w-full bg-orange-600" disabled={updateOrderStatus.isPending}>
-                                                        {updateOrderStatus.isPending ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : null}
-                                                        Save Changes
-                                                    </Button>
-                                                </div>
-                                            </DialogContent>
-                                        </Dialog>
-                                    </div>
-                                </div>
-                            </CardContent>
-                        </Card>
-                    ))}
-                </div>
-            )}
-
-            {ordersData?.pagination && (ordersData.pagination.pages > 1 || filters.page > 1) && (
-                <nav className="flex flex-wrap items-center justify-center gap-3 text-sm">
-                    <Button variant="outline" disabled={filters.page <= 1}
-                        onClick={() => setFilters(p=>({...p,page:p.page-1}))}>Previous</Button>
-                    <span>Page {filters.page} of {ordersData.pagination.pages} · {ordersData.pagination.total} orders</span>
-                    <Button variant="outline" disabled={filters.page >= ordersData.pagination.pages}
-                        onClick={() => setFilters(p=>({...p,page:p.page+1}))}>Next</Button>
-                </nav>
-            )}
-            <AddManualOrderModal
-                isOpen={isManualOrderModalOpen}
-                onClose={() => setIsManualOrderModalOpen(false)}
-                onSuccess={() => refetch()}
-            />
-
-            {/* Invoice & Bill Modal */}
-            <OrderInvoiceModal
-                isOpen={!!invoiceOrder}
-                onClose={() => setInvoiceOrder(null)}
-                order={invoiceOrder}
-            />
-        </div>
+  const [filters, setFilters] = useState(reset);
+  const [search, setSearch] = useState('');
+  const [manual, setManual] = useState(false);
+  const [invoice, setInvoice] = useState<any>(null);
+  const [editing, setEditing] = useState<any>(null);
+  const [notes, setNotes] = useState('');
+  const [status, setStatus] = useState('');
+  const heading = useRef<HTMLHeadingElement>(null);
+  const query = search.trim().replace(/^(?:order\s*)?#\s*/i, '');
+  useEffect(() => {
+    if (query === filters.search) return;
+    const timer = setTimeout(() => setFilters((old) => ({ ...old, search: query, page: 1 })), 300);
+    return () => clearTimeout(timer);
+  }, [query, filters.search]);
+  const { data, isLoading, isFetching, isError, refetch } = useAdminHomemadeFoodOrders({
+    status: filters.status === 'all' ? undefined : filters.status,
+    mealType: filters.mealType === 'all' ? undefined : filters.mealType,
+    area: filters.area === 'all' ? undefined : filters.area,
+    search: filters.search || undefined,
+    page: filters.page,
+    limit: filters.limit,
+  });
+  const change = useUpdateHomemadeFoodOrderStatus();
+  const orders = data?.data || [];
+  const pages = data?.pagination?.pages;
+  const filtered = !!search || filters.status !== 'all' || filters.area !== 'all' || filters.mealType !== 'all';
+  const waiting = query !== filters.search;
+  const clear = () => {
+    setSearch('');
+    setFilters(reset);
+  };
+  const choose = (key: 'status' | 'mealType' | 'area', value: string) =>
+    setFilters((p) => ({ ...p, [key]: value, page: 1 }));
+  const go = (page: number) => {
+    setFilters((p) => ({ ...p, page }));
+    heading.current?.scrollIntoView({ block: 'start' });
+    heading.current?.focus({ preventScroll: true });
+  };
+  const edit = (order: any) => {
+    setEditing(order);
+    setStatus((getStage(order.originalStatus) || getStage(order.status))?.value || '');
+    setNotes(order.adminNotes || '');
+  };
+  const save = (order: any, value: string, manualEdit = false) => {
+    const id = order.id || order._id;
+    if (!id || !value || change.isPending) return;
+    change.mutate(
+      {
+        id,
+        data: {
+          status: value as any,
+          ...(manualEdit ? { adminNotes: notes } : order.adminNotes ? { adminNotes: order.adminNotes } : {}),
+        },
+      },
+      {
+        onSuccess: () => {
+          toast.success('Order #' + orderReference(order) + ' updated');
+          if (manualEdit) setEditing(null);
+          if (
+            orders.length === 1 &&
+            filters.page > 1 &&
+            filters.status !== 'all' &&
+            getStage(value)?.key !== filters.status
+          )
+            go(filters.page - 1);
+          else refetch();
+        },
+        onError: () => toast.error('Could not update the order. Please try again.'),
+      },
     );
+  };
+  const pagination =
+    pages != null && (pages > 1 || filters.page > 1) ? (
+      <nav aria-label="Order pages" className="flex items-center justify-between gap-2">
+        <button
+          className={secondary}
+          disabled={filters.page === 1 || waiting}
+          onClick={() => go(filters.page - 1)}
+        >
+          <ChevronLeft size={16} />
+          Prev
+        </button>
+        <span className="text-xs font-semibold tabular-nums">
+          {filters.page} / {Math.max(pages, filters.page)}
+        </span>
+        <button
+          className={secondary}
+          disabled={filters.page >= pages || waiting}
+          onClick={() => go(filters.page + 1)}
+        >
+          Next
+          <ChevronRight size={16} />
+        </button>
+      </nav>
+    ) : null;
+  return (
+    <div className="mx-auto max-w-6xl space-y-4 pb-16 text-sm [overflow-wrap:anywhere]">
+      <header className="flex items-center justify-between gap-2">
+        <h1 ref={heading} tabIndex={-1} className="scroll-mt-20 text-2xl font-black tracking-tight outline-none">
+          Orders
+        </h1>
+        <div className="flex gap-2">
+          <button
+            aria-label="Refresh orders"
+            className={secondary}
+            disabled={isFetching}
+            onClick={() => refetch()}
+          >
+            <RefreshCw size={17} className={isFetching ? 'animate-spin' : ''} />
+          </button>
+          <button onClick={() => setManual(true)} className={primary} title="Create a WhatsApp or offline order">
+            <Plus size={17} />
+            New order
+          </button>
+        </div>
+      </header>
+      <section aria-label="Order filters" className="grid gap-2 xl:grid-cols-[1.1fr_1fr_1fr]">
+        <div className="relative">
+          <Search size={18} className="absolute left-3 top-3.5 text-stone-500" />
+          <input
+            type="search"
+            aria-label="Search orders"
+            value={search}
+            placeholder="Name, phone, ID or coupon"
+            onChange={(e) => setSearch(e.target.value)}
+            className={field + ' pl-10 text-base xl:min-h-[52px]'}
+          />
+        </div>
+        <div role="group" aria-label="Meal" className="grid grid-cols-3 rounded-xl bg-stone-200/80 p-1">
+          {meals.map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={filters.mealType === id}
+              onClick={() => choose('mealType', id)}
+              className={
+                'flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-lg text-xs font-bold sm:text-sm ' +
+                (filters.mealType === id
+                  ? 'bg-white text-orange-800 shadow-sm'
+                  : 'text-stone-600 hover:text-stone-900')
+              }
+            >
+              <Icon size={15} />
+              {label}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <select
+            aria-label="Order status"
+            className={field}
+            value={filters.status}
+            onChange={(e) => choose('status', e.target.value)}
+          >
+            <option value="all">All statuses</option>
+            {stages.map((s) => (
+              <option key={s.key} value={s.key}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          <select
+            aria-label="Delivery area"
+            className={field}
+            value={filters.area}
+            onChange={(e) => choose('area', e.target.value)}
+          >
+            <option value="all">All areas</option>
+            <option value="nims">NIMS</option>
+            <option value="achrol">Achrol</option>
+            <option value="chomu">Chomu</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+      </section>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p role="status" className="text-sm font-bold text-stone-700">
+          {waiting
+            ? 'Searching…'
+            : isLoading
+              ? 'Loading orders…'
+              : isError
+                ? 'Couldn’t refresh orders'
+                : (data?.pagination?.total ?? orders.length) +
+                  ' ' +
+                  ((data?.pagination?.total ?? orders.length) === 1 ? 'order' : 'orders')}
+        </p>
+        {filtered && (
+          <button className="min-h-11 cursor-pointer font-bold text-orange-800" onClick={clear}>
+            Clear filters
+          </button>
+        )}
+        {pagination}
+      </div>
+      {isError && (
+        <div role="alert" className="rounded-xl bg-red-50 px-4 text-red-900">
+          Order data may be out of date.{' '}
+          <button onClick={() => refetch()} className={button + ' underline'}>
+            Retry
+          </button>
+        </div>
+      )}
+      {isLoading || waiting ? (
+        <div className="grid gap-3 xl:grid-cols-2">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-56 animate-pulse rounded-2xl border border-stone-200 bg-white" />
+          ))}
+        </div>
+      ) : !orders.length && !isError ? (
+        <section className="rounded-2xl border border-stone-200 bg-white px-4 py-12 text-center">
+          <Package size={32} className="mx-auto mb-3 text-orange-700" />
+          <h2 className="text-lg font-bold">{filtered ? 'No matching orders' : 'No orders here yet'}</h2>
+          {filtered && <p className="mt-1 text-stone-600">Try another name, meal or delivery area.</p>}
+        </section>
+      ) : (
+        <div className="grid gap-3 xl:grid-cols-2">
+          {orders.map((order: any) => {
+            const id = order.id || order._id;
+            const name = order.customer?.name || order.customerName || order.name || 'Customer';
+            const phone = order.customer?.phone || order.mobileNumber || order.phone;
+            const addr = order.deliveryAddress;
+            const area = addr?.area || order.area;
+            const address = [typeof addr === 'string' ? addr : addr?.street, addr?.landmark, area]
+              .filter((v, i, a) => v && a.indexOf(v) === i)
+              .join(', ');
+            const date = new Date(order.createdAt);
+            const current = getStage(order.status);
+            const method = order.paymentMethod?.toLowerCase();
+            const payment = order.paymentStatus?.toLowerCase();
+            const total = order.total ?? order.finalAmount ?? order.totalAmount;
+            const meal = order.mealType || order.slot;
+            const items = order.items?.length
+              ? order.items
+              : [{ name: order.foodName || 'Meal', quantity: order.quantity || order.plates || 1 }];
+            return (
+              <article
+                key={id}
+                className="flex min-w-0 flex-col gap-3 rounded-2xl border border-stone-200 bg-white p-3.5 sm:p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
+                  <span className="font-bold text-stone-700">#{orderReference(order)}</span>
+                  {Number.isFinite(date.getTime()) && (
+                    <time dateTime={date.toISOString()} className="text-stone-500">
+                      {dateFormat.format(date)}
+                    </time>
+                  )}
+                  <span
+                    className={
+                      'rounded-full px-2.5 py-1 font-bold ' + (current?.color || 'bg-stone-100 text-stone-800')
+                    }
+                  >
+                    {current?.label || order.status || 'Unknown'}
+                  </span>
+                </div>
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-lg font-extrabold leading-tight tracking-tight">{name}</h2>
+                    {phone && (
+                      <a
+                        className="inline-flex min-h-10 items-center gap-1.5 font-semibold text-orange-800"
+                        href={'tel:' + phone}
+                      >
+                        <Phone size={14} />
+                        {phone}
+                      </a>
+                    )}
+                  </div>
+                  <div className="max-w-[48%] shrink-0 text-right">
+                    <strong className="text-xl leading-tight tabular-nums">
+                      {total == null ? '—' : rupees(total)}
+                    </strong>
+                    <p className="mt-1 text-xs font-semibold capitalize text-stone-600">
+                      {methods[method] || method?.replace(/_/g, ' ') || 'Payment'} ·{' '}
+                      <span
+                        className={
+                          ['received', 'paid'].includes(payment)
+                            ? 'text-green-800'
+                            : payment === 'failed'
+                              ? 'text-red-700'
+                              : 'text-amber-800'
+                        }
+                      >
+                        {payment || 'Unknown'}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+                <p className="-mt-2 flex items-start gap-1.5 text-stone-600">
+                  <MapPin className="mt-0.5 shrink-0" size={15} />
+                  {address || 'Address unavailable'}
+                </p>
+                <div className="flex flex-wrap items-start gap-x-3 gap-y-1 rounded-xl bg-[#faf8f4] px-3 py-2.5">
+                  {meal && (
+                    <span className="flex items-center gap-1 font-bold capitalize text-stone-700">
+                      {meal.toLowerCase() === 'lunch' ? (
+                        <Sun size={15} className="text-orange-700" />
+                      ) : meal.toLowerCase() === 'dinner' ? (
+                        <Moon size={15} className="text-indigo-700" />
+                      ) : null}
+                      {meal}
+                    </span>
+                  )}
+                  <ul className="min-w-0 flex-1 basis-36 space-y-1 font-medium">
+                    {items.map((item: any, i: number) => (
+                      <li key={i}>
+                        {typeof item === 'string' ? (
+                          item
+                        ) : (
+                          <>
+                            <strong>{item.quantity ?? 1} × </strong>
+                            {item.name || item.itemName || 'Meal'}
+                          </>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                {order.specialInstructions && (
+                  <p className="text-amber-900">
+                    <strong>Note · </strong>
+                    {order.specialInstructions}
+                  </p>
+                )}
+                <DiscountBreakdown order={order} compact />
+                <div className="mt-auto space-y-2">
+                  <div className="grid grid-cols-3 gap-2">
+                    <Link className={secondary} href={'/admin/orders/' + id}>
+                      Details
+                    </Link>
+                    <button className={secondary} onClick={() => setInvoice(order)}>
+                      <ReceiptText size={15} />
+                      Bill
+                    </button>
+                    <button
+                      disabled={!id || change.isPending || isError}
+                      className={secondary}
+                      onClick={() => edit(order)}
+                    >
+                      Status
+                    </button>
+                  </div>
+                  {current?.next && (
+                    <button
+                      disabled={!id || change.isPending || isError}
+                      onClick={() => save(order, current.next!)}
+                      className={primary + ' w-full'}
+                    >
+                      {change.isPending && change.variables?.id === id ? 'Updating…' : current.action}
+                      <ArrowRight size={16} />
+                    </button>
+                  )}
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+      {orders.length > 3 && pagination}
+      <Dialog
+        open={!!editing}
+        onOpenChange={(open) => {
+          if (!open && !change.isPending) setEditing(null);
+        }}
+      >
+        <DialogContent className="w-[calc(100%-1.5rem)] rounded-2xl p-4 sm:p-6">
+          <DialogTitle className="pr-7 [overflow-wrap:anywhere]">
+            Order #{editing && orderReference(editing)}
+          </DialogTitle>
+          <DialogDescription>Update the order status or add an internal note.</DialogDescription>
+          <label className="space-y-1 text-sm font-semibold">
+            Status
+            <select
+              className={field + ' block text-base'}
+              value={status}
+              onChange={(e) => setStatus(e.target.value)}
+            >
+              <option value="" disabled>
+                Choose status
+              </option>
+              {stages.map((s) => (
+                <option key={s.value} value={s.value}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="space-y-1 text-sm font-semibold">
+            Admin notes
+            <textarea
+              className={field + ' block py-2 text-base font-normal'}
+              rows={3}
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              placeholder="Reason for cancellation or delay"
+            />
+          </label>
+          <div className="flex justify-end gap-2">
+            <button className={secondary} disabled={change.isPending} onClick={() => setEditing(null)}>
+              Back
+            </button>
+            <button
+              className={primary}
+              disabled={!status || change.isPending}
+              onClick={() => save(editing, status, true)}
+            >
+              {change.isPending ? 'Saving…' : status === 'Cancelled' ? 'Save cancellation' : 'Save changes'}
+            </button>
+          </div>
+        </DialogContent>
+      </Dialog>
+      <AddManualOrderModal isOpen={manual} onClose={() => setManual(false)} onSuccess={() => refetch()} />
+      <OrderInvoiceModal isOpen={!!invoice} onClose={() => setInvoice(null)} order={invoice} />
+    </div>
+  );
 }

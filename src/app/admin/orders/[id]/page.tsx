@@ -1,5 +1,7 @@
 'use client';
 
+import { orderReference } from '@/lib/order-reference';
+import { getStage, stages } from '../order-stages';
 import { useParams } from 'next/navigation';
 import { useAdminHomemadeFoodOrder, useUpdateHomemadeFoodOrderStatus } from '@/hooks/api';
 import { Card } from '@/components/ui/card';
@@ -146,50 +148,47 @@ export default function AdminOrderDetailPage() {
   };
 
   return (
-    <div className="space-y-6 max-w-5xl mx-auto pb-10">
-      <div className="flex items-center justify-between">
-        <Link href="/admin/orders">
-          <Button variant="ghost" className="text-gray-600 hover:text-gray-900 -ml-4">
-            <ArrowLeft className="w-4 h-4 mr-2" />
-            Back to Orders
-          </Button>
+    <div className="space-y-4 max-w-6xl mx-auto pb-12 [overflow-wrap:anywhere]">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link href="/admin/orders" className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-orange-800">
+          <ArrowLeft size={16}/> Orders
         </Link>
-        <Badge className={`${getStatusColor(order.status)} px-3 py-1 text-sm border-0 font-semibold tracking-wider uppercase`}>
+        <Badge className={`${getStatusColor(order.status)} px-3 py-1 text-xs border-0 font-bold`}>
           <span className="flex items-center gap-2">
             {getStatusIcon(order.status)}
-            {order.status}
+            {getStage(order.status)?.label || order.status}
           </span>
         </Badge>
       </div>
 
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-gray-900 tracking-tight">
-            Order #{order.orderNumber}
+          <h1 className="text-2xl font-black text-gray-900 tracking-tight">
+            Order #{orderReference(order)}
           </h1>
-          <p className="text-gray-500 mt-1 flex items-center gap-2">
+          <p className="text-sm text-stone-600 mt-1 flex items-center gap-2">
             <Calendar className="w-4 h-4" />
             Placed on {new Date(order.createdAt).toLocaleString('en-IN', {
-              day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit'
+              timeZone:'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit'
             })}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Button
             onClick={() => setIsInvoiceOpen(true)}
-            className="bg-stone-900 hover:bg-black text-white gap-2 font-medium shadow-xs cursor-pointer"
+            className="min-h-11 w-full bg-stone-900 hover:bg-black text-white gap-2 font-medium shadow-xs cursor-pointer"
           >
             <Printer className="w-4 h-4 text-orange-400" />
-            Print Bill / Invoice
+            View bill
           </Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
         {/* Left Column */}
-        <div className="lg:col-span-2 space-y-6">
-          <Card className="overflow-hidden border-stone-200 shadow-sm">
-            <div className="bg-stone-50 px-6 py-4 border-b border-stone-200">
+        <div className="xl:col-span-2 space-y-4">
+          <Card className="overflow-hidden rounded-2xl border-stone-200 shadow-none">
+            <div className="bg-stone-50 px-4 py-3 border-b border-stone-200">
               <h2 className="text-lg font-semibold text-gray-900 flex items-center gap-2">
                 <Package className="w-5 h-5 text-orange-600" />
                 Order Items
@@ -197,20 +196,20 @@ export default function AdminOrderDetailPage() {
             </div>
             <div className="p-0">
               <div className="divide-y divide-stone-100">
-                {order.items?.map((item: any, idx: number) => (
-                  <div key={idx} className="flex items-center justify-between p-6">
-                    <div className="flex items-center gap-4">
-                      <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center text-orange-600 font-bold text-lg">
+                {(order.items?.length ? order.items : [{name:order.foodName || 'Meal', price:order.pricePerUnit, quantity:order.quantity}]).map((item: any, idx: number) => (
+                  <div key={idx} className="flex items-center justify-between gap-2 p-4">
+                    <div className="flex min-w-0 items-center gap-2">
+                      <div className="w-10 h-10 shrink-0 bg-orange-100 rounded-lg flex items-center justify-center text-orange-600 font-bold text-lg">
                         {item.quantity || 1}x
                       </div>
                       <div>
-                        <p className="font-semibold text-gray-900 text-lg">{item.name}</p>
-                        <p className="text-sm text-gray-500">₹{Number(item.price || 0).toFixed(2)} per item</p>
+                        <p className="font-semibold text-gray-900 text-base">{typeof item === 'string' ? item : item.name || item.itemName}</p>
+                        <p className="text-sm text-gray-500">{(item.price ?? item.itemPrice) != null && rupees(item.price ?? item.itemPrice) + ' each'}</p>
                       </div>
                     </div>
-                    <div className="text-right">
+                    <div className="shrink-0 text-right">
                       <p className="font-bold text-lg text-gray-900">
-                        ₹{(Number(item.price || 0) * Number(item.quantity || 1)).toFixed(2)}
+                        {(item.price ?? item.itemPrice) != null && rupees(Number(item.price ?? item.itemPrice) * Number(item.quantity || 1))}
                       </p>
                     </div>
                   </div>
@@ -225,8 +224,8 @@ export default function AdminOrderDetailPage() {
             </div>
           </Card>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-            <Card className="p-6 border-stone-200 shadow-sm">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <Card className="p-4 rounded-2xl border-stone-200 shadow-none">
               <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
                 <User className="w-5 h-5 text-gray-400" />
                 Customer
@@ -240,15 +239,15 @@ export default function AdminOrderDetailPage() {
                   <p className="text-sm text-gray-500">Phone</p>
                   <div className="flex items-center gap-2">
                     <p className="font-medium text-gray-900">{order.customer?.phone || order.mobileNumber || 'N/A'}</p>
-                    <a href={`tel:${order.customer?.phone || order.mobileNumber}`} className="text-orange-600 hover:text-orange-700 bg-orange-50 p-1.5 rounded-md">
+                    {(order.customer?.phone || order.mobileNumber) && <a aria-label="Call customer" href={`tel:${order.customer?.phone || order.mobileNumber}`} className="text-orange-600 hover:text-orange-700 bg-orange-50 p-3 rounded-xl">
                       <Phone className="w-3.5 h-3.5" />
-                    </a>
+                    </a>}
                   </div>
                 </div>
               </div>
             </Card>
 
-            <Card className="p-6 border-stone-200 shadow-sm">
+            <Card className="p-4 rounded-2xl border-stone-200 shadow-none">
               <h2 className="text-lg font-semibold mb-4 flex items-center gap-2">
                 <MapPin className="w-5 h-5 text-gray-400" />
                 Delivery
@@ -256,7 +255,7 @@ export default function AdminOrderDetailPage() {
               <div className="space-y-3">
                 <div>
                   <p className="text-sm text-gray-500">Area</p>
-                  <Badge variant="outline" className="uppercase text-[10px] mt-0.5 font-bold tracking-wider">{order.area}</Badge>
+                  <Badge variant="outline" className="uppercase text-[10px] mt-0.5 font-bold tracking-wider">{order.area || order.deliveryAddress?.area || '—'}</Badge>
                 </div>
                 <div>
                   <p className="text-sm text-gray-500">Address</p>
@@ -274,7 +273,7 @@ export default function AdminOrderDetailPage() {
           </div>
           
           {(order.adminNotes || order.cancellationReason) && (
-            <Card className="p-6 bg-stone-50 border-stone-200 shadow-sm">
+            <Card className="p-4 bg-stone-50 rounded-2xl border-stone-200 shadow-none">
                 <h2 className="text-lg font-semibold mb-3 flex items-center gap-2 text-stone-800">
                     <Clock className="w-5 h-5 text-stone-500" />
                     Admin Notes & History
@@ -299,30 +298,33 @@ export default function AdminOrderDetailPage() {
 
         {/* Right Column */}
         <div className="space-y-6">
-          <Card className="overflow-hidden border-stone-200 shadow-sm sticky top-6">
-            <div className="bg-stone-50 px-6 py-4 border-b border-stone-200">
+          <Card className="overflow-hidden rounded-2xl border-stone-200 shadow-none xl:sticky xl:top-4">
+            <div className="bg-stone-50 px-4 py-3 border-b border-stone-200">
               <h2 className="text-lg font-semibold text-gray-900">Summary</h2>
             </div>
-            <div className="p-6 space-y-4">
+            <div className="p-4 space-y-4">
               <div className="space-y-2 text-sm">
-                <div className="flex justify-between text-gray-600">
+                <div className="flex flex-wrap justify-between gap-2 text-gray-600">
                   <span>Subtotal</span>
                   <span className="font-medium text-gray-900">{order.itemsSubtotal == null ? 'Unavailable' : rupees(order.itemsSubtotal)}</span>
                 </div>
-                <div className="flex justify-between text-gray-600">
+                <div className="flex flex-wrap justify-between gap-2 text-gray-600">
                   <span>Delivery</span>
                   <span className="font-medium text-green-600">
                     {order.deliveryCharge ? `₹${order.deliveryCharge}` : 'Free'}
                   </span>
                 </div>
                 <DiscountBreakdown order={order} />
-                <div className="flex justify-between text-gray-600">
+                <div className="flex flex-wrap justify-between gap-2 text-gray-600">
                   <span>Payment Method</span>
-                  <span className="font-medium text-gray-900 uppercase">{order.paymentMethod?.replace(/_/g, ' ') || 'COD'}</span>
+                  <span className="font-medium text-gray-900 uppercase">{order.paymentMethod?.replace(/_/g, ' ') || '—'}</span>
                 </div>
-                <div className="flex justify-between text-gray-600">
+                <div className="flex flex-wrap justify-between gap-2 text-gray-600">
+                  <span>Payment status</span><span className="font-semibold capitalize">{order.paymentStatus || 'Unknown'}</span>
+                </div>
+                <div className="flex flex-wrap justify-between gap-2 text-gray-600">
                   <span>Meal Type</span>
-                  <span className="font-medium text-gray-900">{order.mealType}</span>
+                  <span className="font-medium text-gray-900 capitalize">{order.mealType}</span>
                 </div>
               </div>
               <div className="border-t border-stone-100 pt-4 flex justify-between items-center">
@@ -346,18 +348,18 @@ export default function AdminOrderDetailPage() {
                 <Dialog open={isDialogOpen} onOpenChange={(open) => {
                     setIsDialogOpen(open);
                     if (open) {
-                        setStatusUpdate(order.originalStatus || order.status);
+                        setStatusUpdate((getStage(order.originalStatus) || getStage(order.status))?.value || '');
                         setAdminNotes(order.adminNotes || '');
                     }
                 }}>
                   <DialogTrigger asChild>
-                    <Button className="w-full bg-orange-600 hover:bg-orange-700 h-12 text-md cursor-pointer">
+                    <Button className="w-full bg-orange-700 hover:bg-orange-800 h-12 text-md cursor-pointer">
                       Update Order Status
                     </Button>
                   </DialogTrigger>
-                  <DialogContent>
+                  <DialogContent className="w-[calc(100%-1.5rem)] rounded-2xl p-4">
                     <DialogHeader>
-                      <DialogTitle>Update Order #{order.orderNumber}</DialogTitle>
+                      <DialogTitle>Update Order #{orderReference(order)}</DialogTitle>
                       <DialogDescription>
                         Change the current lifecycle status of this order.
                       </DialogDescription>
@@ -370,13 +372,7 @@ export default function AdminOrderDetailPage() {
                             <SelectValue placeholder="Select status" />
                           </SelectTrigger>
                           <SelectContent>
-                            <SelectItem value="Pending">New / Pending</SelectItem>
-                            <SelectItem value="Confirmed">Accepted</SelectItem>
-                            <SelectItem value="preparing">Preparing</SelectItem>
-                            <SelectItem value="ready">Ready</SelectItem>
-                            <SelectItem value="OutForDelivery">Out for Delivery</SelectItem>
-                            <SelectItem value="Delivered">Delivered</SelectItem>
-                            <SelectItem value="Cancelled">Cancelled</SelectItem>
+                            {stages.map(s => <SelectItem value={s.value} key={s.key}>{s.label}</SelectItem>)}
                           </SelectContent>
                         </Select>
                       </div>
@@ -391,7 +387,7 @@ export default function AdminOrderDetailPage() {
                     </div>
                     <div className="flex gap-3 justify-end mt-4">
                       <Button variant="outline" onClick={() => setIsDialogOpen(false)}>Cancel</Button>
-                      <Button onClick={handleStatusUpdate} disabled={updateStatus.isPending} className="bg-orange-600">
+                      <Button onClick={handleStatusUpdate} disabled={!statusUpdate || updateStatus.isPending} className="bg-orange-600">
                         {updateStatus.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
                         Save Changes
                       </Button>

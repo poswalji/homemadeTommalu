@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Badge } from '@/components/ui/badge';
+
 import { homemadeFoodAdminApi } from '@/services/api/homemade-food.api';
 import { toast } from 'sonner';
 import {
@@ -59,13 +59,13 @@ export function AddManualOrderModal({
   const [mobileNumber, setMobileNumber] = useState('');
   const [street, setStreet] = useState('');
   const [landmark, setLandmark] = useState('');
-  const [city, setCity] = useState('Jaipur');
+  const city = 'Jaipur';
   const [pincode, setPincode] = useState('302001');
   const [area, setArea] = useState('Central Jaipur');
 
   // Meal Slot (auto-detect current hour: before 4 PM -> lunch, else dinner)
   const [mealType, setMealType] = useState<'lunch' | 'dinner'>(() => {
-    const currentHour = new Date().getHours();
+    const currentHour = Number(new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23" }));
     return currentHour < 16 ? 'lunch' : 'dinner';
   });
 
@@ -91,7 +91,7 @@ export function AddManualOrderModal({
   // Reset when dialog opens
   useEffect(() => {
     if (isOpen) {
-      const currentHour = new Date().getHours();
+      const currentHour = Number(new Date().toLocaleString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", hourCycle: "h23" }));
       setMealType(currentHour < 16 ? 'lunch' : 'dinner');
     }
   }, [isOpen]);
@@ -209,6 +209,14 @@ export function AddManualOrderModal({
     setDesiQty(0);
     setPaneerQty(0);
     setCustomItems([]);
+    setNewCustomName('');
+    setNewCustomQty(1);
+    setNewCustomPrice(10);
+    setShowAddCustom(false);
+    setArea('Central Jaipur');
+    setPincode('302001');
+    setPaymentMethod('whatsapp_upi');
+    setPaymentStatus('paid');
     setDeliveryCharge(0);
     setDiscount(0);
     setNotes('');
@@ -217,31 +225,13 @@ export function AddManualOrderModal({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
-      <DialogContent className="max-w-2xl max-h-[92vh] overflow-y-auto p-0 border-stone-200">
-        <form onSubmit={handleSubmit}>
-          {/* Header */}
-          <div className="bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 text-white p-5 sticky top-0 z-10 shadow-sm">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2.5 bg-white/20 backdrop-blur-md rounded-xl text-white">
-                  <MessageCircle className="h-6 w-6" />
-                </div>
-                <div>
-                  <DialogTitle className="text-xl font-black text-white flex items-center gap-2">
-                    Create WhatsApp / Offline Order
-                    <Badge className="bg-emerald-400 text-emerald-950 font-bold border-0 text-[10px] px-2 py-0.5">
-                      Quick POS
-                    </Badge>
-                  </DialogTitle>
-                  <DialogDescription className="text-emerald-100 text-xs mt-0.5">
-                    WhatsApp या कॉल पर आए सिंगल थाली ऑर्डर को सीधे किचन और डिलीवरी बॉय को भेजें।
-                  </DialogDescription>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="p-6 space-y-6">
+      <DialogContent className="max-w-2xl max-h-[94dvh] overflow-y-auto overscroll-contain p-0 border-stone-200 [overflow-wrap:anywhere] [&_input]:min-h-11 [&_input]:text-base [&_textarea]:text-base [&>button]:size-9 [&>button]:grid [&>button]:place-items-center [&>button]:top-2 [&>button]:right-2">
+        <form className="min-w-0" onSubmit={handleSubmit}>
+          <header className="border-b border-stone-200 px-4 py-3 pr-10 sm:px-6">
+            <DialogTitle className="text-xl font-black">New order</DialogTitle>
+            <DialogDescription>WhatsApp or phone order</DialogDescription>
+          </header>
+          <div className="space-y-5 p-4 sm:p-6">
             {/* 1. Customer Contact & Location */}
             <div className="space-y-4">
               <h3 className="text-xs font-black uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
@@ -286,7 +276,7 @@ export function AddManualOrderModal({
                 <div className="relative mt-1">
                   <MapPin className="absolute left-3 top-3 h-4 w-4 text-stone-400" />
                   <Input
-                    placeholder="e.g. Flat 302, Royal Residency, Ward 12"
+                    placeholder="Hostel, gate or house number"
                     value={street}
                     onChange={(e) => setStreet(e.target.value)}
                     className="pl-9 text-sm"
@@ -295,7 +285,7 @@ export function AddManualOrderModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
                   <Label className="text-xs font-bold text-stone-700">Landmark</Label>
                   <Input
@@ -308,7 +298,7 @@ export function AddManualOrderModal({
                 <div>
                   <Label className="text-xs font-bold text-stone-700">Area</Label>
                   <Input
-                    placeholder="e.g. Mansarovar"
+                    placeholder="e.g. Achrol"
                     value={area}
                     onChange={(e) => setArea(e.target.value)}
                     className="text-xs mt-1"
@@ -328,7 +318,7 @@ export function AddManualOrderModal({
 
             {/* 2. Meal Slot & Thali Selection */}
             <div className="space-y-4 pt-2 border-t border-stone-200">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <h3 className="text-xs font-black uppercase tracking-wider text-stone-500 flex items-center gap-1.5">
                   <ChefHat className="h-3.5 w-3.5 text-orange-600" />
                   2. Select Meals & Quantities (थाली चुनें)
@@ -339,7 +329,7 @@ export function AddManualOrderModal({
                   <button
                     type="button"
                     onClick={() => setMealType('lunch')}
-                    className={`px-3 py-1 rounded-md text-xs font-bold flex items-center gap-1 transition-all ${
+                    className={`min-h-11 px-2 py-1 rounded-md text-xs font-bold flex items-center gap-1 transition-all ${
                       mealType === 'lunch'
                         ? 'bg-amber-500 text-white shadow-xs'
                         : 'text-stone-600 hover:text-stone-900'
@@ -350,7 +340,7 @@ export function AddManualOrderModal({
                   <button
                     type="button"
                     onClick={() => setMealType('dinner')}
-                    className={`px-3 py-1 rounded-md text-xs font-bold flex items-center gap-1 transition-all ${
+                    className={`min-h-11 px-2 py-1 rounded-md text-xs font-bold flex items-center gap-1 transition-all ${
                       mealType === 'dinner'
                         ? 'bg-indigo-600 text-white shadow-xs'
                         : 'text-stone-600 hover:text-stone-900'
@@ -381,7 +371,8 @@ export function AddManualOrderModal({
                         type="button"
                         size="icon"
                         variant="outline"
-                        className="h-7 w-7 rounded-lg"
+                        className="h-11 w-11 rounded-lg"
+                        aria-label="Remove Regular thali"
                         onClick={() => setRegularQty(Math.max(0, regularQty - 1))}
                         disabled={regularQty === 0}
                       >
@@ -391,7 +382,8 @@ export function AddManualOrderModal({
                       <Button
                         type="button"
                         size="icon"
-                        className="h-7 w-7 rounded-lg bg-orange-600 hover:bg-orange-700 text-white"
+                        className="h-11 w-11 rounded-lg bg-orange-600 hover:bg-orange-700 text-white"
+                        aria-label="Add Regular thali"
                         onClick={() => setRegularQty(regularQty + 1)}
                       >
                         <Plus className="h-3 w-3" />
@@ -418,7 +410,8 @@ export function AddManualOrderModal({
                         type="button"
                         size="icon"
                         variant="outline"
-                        className="h-7 w-7 rounded-lg"
+                        className="h-11 w-11 rounded-lg"
+                        aria-label="Remove Desi thali"
                         onClick={() => setDesiQty(Math.max(0, desiQty - 1))}
                         disabled={desiQty === 0}
                       >
@@ -428,7 +421,8 @@ export function AddManualOrderModal({
                       <Button
                         type="button"
                         size="icon"
-                        className="h-7 w-7 rounded-lg bg-amber-600 hover:bg-amber-700 text-white"
+                        className="h-11 w-11 rounded-lg bg-amber-600 hover:bg-amber-700 text-white"
+                        aria-label="Add Desi thali"
                         onClick={() => setDesiQty(desiQty + 1)}
                       >
                         <Plus className="h-3 w-3" />
@@ -455,7 +449,8 @@ export function AddManualOrderModal({
                         type="button"
                         size="icon"
                         variant="outline"
-                        className="h-7 w-7 rounded-lg"
+                        className="h-11 w-11 rounded-lg"
+                        aria-label="Remove Paneer thali"
                         onClick={() => setPaneerQty(Math.max(0, paneerQty - 1))}
                         disabled={paneerQty === 0}
                       >
@@ -465,7 +460,8 @@ export function AddManualOrderModal({
                       <Button
                         type="button"
                         size="icon"
-                        className="h-7 w-7 rounded-lg bg-purple-600 hover:bg-purple-700 text-white"
+                        className="h-11 w-11 rounded-lg bg-purple-600 hover:bg-purple-700 text-white"
+                        aria-label="Add Paneer thali"
                         onClick={() => setPaneerQty(paneerQty + 1)}
                       >
                         <Plus className="h-3 w-3" />
@@ -490,7 +486,7 @@ export function AddManualOrderModal({
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-6 w-6 text-red-500 hover:text-red-700"
+                          className="h-10 w-10 text-red-500 hover:text-red-700"
                           onClick={() => handleRemoveCustomItem(idx)}
                         >
                           <Trash2 className="h-3 w-3" />
@@ -510,7 +506,7 @@ export function AddManualOrderModal({
                   onClick={() => setShowAddCustom(true)}
                   className="text-xs border-dashed border-stone-300 text-stone-600 hover:bg-stone-50 w-full"
                 >
-                  <Plus className="h-3 w-3 mr-1" /> + Add Extra Item (Roti, Chhach, Sweet, Salad)
+                  <Plus className="h-3 w-3 mr-1" /> Add extra item
                 </Button>
               ) : (
                 <div className="p-3 bg-stone-50 rounded-xl border border-stone-200 space-y-2">
@@ -531,21 +527,21 @@ export function AddManualOrderModal({
                       placeholder="Item name (e.g. 2 Extra Roti)"
                       value={newCustomName}
                       onChange={(e) => setNewCustomName(e.target.value)}
-                      className="col-span-6 text-xs bg-white"
+                      className="col-span-12 sm:col-span-6 text-xs bg-white"
                     />
                     <Input
                       type="number"
                       placeholder="Price (₹)"
                       value={newCustomPrice}
                       onChange={(e) => setNewCustomPrice(e.target.value)}
-                      className="col-span-3 text-xs bg-white font-mono"
+                      className="col-span-6 sm:col-span-3 text-xs bg-white font-mono"
                     />
                     <Input
                       type="number"
                       placeholder="Qty"
                       value={newCustomQty}
                       onChange={(e) => setNewCustomQty(e.target.value)}
-                      className="col-span-3 text-xs bg-white font-mono"
+                      className="col-span-6 sm:col-span-3 text-xs bg-white font-mono"
                     />
                   </div>
                   <Button
@@ -591,13 +587,13 @@ export function AddManualOrderModal({
               </div>
 
               {/* Payment Mode Selector */}
-              <div className="grid grid-cols-2 gap-2.5">
-                <div
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button type="button" aria-pressed={paymentMethod === 'whatsapp_upi'}
                   onClick={() => {
                     setPaymentMethod('whatsapp_upi');
                     setPaymentStatus('paid');
                   }}
-                  className={`p-3 rounded-xl border cursor-pointer flex items-center gap-2.5 transition-all ${
+                  className={`text-left p-3 rounded-xl border cursor-pointer flex items-center gap-2.5 transition-all ${
                     paymentMethod === 'whatsapp_upi'
                       ? 'border-emerald-600 bg-emerald-50/60 ring-1 ring-emerald-500'
                       : 'border-stone-200 bg-stone-50/40 hover:bg-stone-50'
@@ -610,14 +606,14 @@ export function AddManualOrderModal({
                     <p className="text-xs font-bold text-stone-900">WhatsApp / UPI (Paid)</p>
                     <p className="text-[10px] text-stone-500">PhonePe / GPay / QR</p>
                   </div>
-                </div>
+                </button>
 
-                <div
+                <button type="button" aria-pressed={paymentMethod === 'cash_on_delivery'}
                   onClick={() => {
                     setPaymentMethod('cash_on_delivery');
                     setPaymentStatus('pending');
                   }}
-                  className={`p-3 rounded-xl border cursor-pointer flex items-center gap-2.5 transition-all ${
+                  className={`text-left p-3 rounded-xl border cursor-pointer flex items-center gap-2.5 transition-all ${
                     paymentMethod === 'cash_on_delivery'
                       ? 'border-orange-600 bg-orange-50/60 ring-1 ring-orange-500'
                       : 'border-stone-200 bg-stone-50/40 hover:bg-stone-50'
@@ -630,7 +626,7 @@ export function AddManualOrderModal({
                     <p className="text-xs font-bold text-stone-900">Cash on Delivery</p>
                     <p className="text-[10px] text-stone-500">डिलीवरी पर कैश लेगा</p>
                   </div>
-                </div>
+                </button>
               </div>
 
               {/* Special Cooking & Delivery Instructions */}
@@ -662,31 +658,31 @@ export function AddManualOrderModal({
           </div>
 
           {/* Footer Actions */}
-          <DialogFooter className="p-4 bg-stone-50 border-t border-stone-200 sticky bottom-0 z-10 flex flex-row items-center justify-between sm:justify-between gap-3">
+          <DialogFooter className="p-3 pb-[max(12px,env(safe-area-inset-bottom))] bg-white border-t border-stone-200 sticky bottom-0 z-10 flex flex-row flex-wrap items-center justify-between sm:justify-between gap-2">
             <Button
               type="button"
               variant="outline"
               onClick={handleClose}
               disabled={loading}
-              className="text-xs border-stone-300 text-stone-700"
+              className="min-h-11 text-sm border-stone-300 text-stone-700"
             >
-              Cancel (रद्द करें)
+              Cancel
             </Button>
 
             <Button
               type="submit"
               disabled={loading || itemsSubtotal === 0}
-              className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm px-5 shadow-sm flex items-center gap-2"
+              className="min-h-11 bg-orange-700 hover:bg-orange-800 text-white font-bold text-sm px-3 shadow-sm flex items-center gap-2"
             >
               {loading ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  Punching Order...
+                  Sending…
                 </>
               ) : (
                 <>
                   <CheckCircle2 className="h-4 w-4" />
-                  Punch & Dispatch Order (₹{grandTotal})
+                  Dispatch · ₹{grandTotal}
                 </>
               )}
             </Button>
