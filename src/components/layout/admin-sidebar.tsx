@@ -3,128 +3,131 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
-   LayoutDashboard,
-   Users,
-   ShoppingBag,
-   LogOut,
-   Ticket,
-   ChartBar,
-   ChefHat,
-   Bike,
-   CreditCard,
-   Tag,
-   Bell,
-   Boxes,
+  LayoutDashboard,
+  Users,
+  ShoppingBag,
+  LogOut,
+  Ticket,
+  ChartBar,
+  ChefHat,
+  Bike,
+  CreditCard,
+  Tag,
+  Bell,
+  Boxes,
+  X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useLogout } from '@/hooks/api';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 
 const adminNavItems = [
-   { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
-   { name: 'Kitchen & Inventory', href: '/admin/inventory', icon: Boxes },
-   { name: 'Push Notifications', href: '/admin/notifications', icon: Bell },
-   { name: 'Homemade Food', href: '/admin/homemade-food', icon: ChefHat },
-   { name: 'Orders', href: '/admin/orders', icon: ShoppingBag },
-   { name: 'Subscriptions', href: '/admin/subscriptions', icon: CreditCard },
-   { name: 'Analytics', href: '/admin/analytics', icon: ChartBar },
-   { name: 'Users', href: '/admin/users', icon: Users },
-   { name: 'Delivery Boys', href: '/admin/delivery-boys', icon: Bike },
-   { name: 'Referrals & Rewards', href: '/admin/referrals', icon: Tag },
-   { name: 'Offers & Coupons', href: '/admin/promotions', icon: Tag },
-   { name: 'Disputes', href: '/admin/disputes', icon: Ticket },
+  { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
+  { name: 'Orders', href: '/admin/orders', icon: ShoppingBag },
+  { name: 'Homemade Food', href: '/admin/homemade-food', icon: ChefHat },
+  { name: 'Subscriptions', href: '/admin/subscriptions', icon: CreditCard },
+  { name: 'Delivery Boys', href: '/admin/delivery-boys', icon: Bike },
+  { name: 'Kitchen & Inventory', href: '/admin/inventory', icon: Boxes },
+  { name: 'Analytics', href: '/admin/analytics', icon: ChartBar },
+  { name: 'Users', href: '/admin/users', icon: Users },
+  { name: 'Offers & Coupons', href: '/admin/promotions', icon: Tag },
+  { name: 'Referrals & Rewards', href: '/admin/referrals', icon: Tag },
+  { name: 'Push Notifications', href: '/admin/notifications', icon: Bell },
+  { name: 'Disputes', href: '/admin/disputes', icon: Ticket },
 ];
 
 interface AdminSidebarProps {
-   isOpen: boolean;
-   onClose: () => void;
+  isOpen: boolean;
+  onClose: () => void;
 }
 
 export function AdminSidebar({ isOpen, onClose }: AdminSidebarProps) {
-   const pathname = usePathname();
-   const logout = useLogout();
+  const pathname = usePathname();
+  const logout = useLogout();
 
-   const handleLogout = () => {
-      logout.mutate();
-   };
+  const dialog = useRef<HTMLDialogElement>(null);
 
-   // Close sidebar on route change (mobile)
-   useEffect(() => {
-      onClose();
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-   }, [pathname]);
+  useEffect(() => {
+    if (!isOpen) return;
+    const drawer = dialog.current!;
+    const desktop = window.matchMedia('(min-width: 768px)');
+    const close = () => onClose();
+    drawer.showModal();
+    const scroll = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    desktop.addEventListener('change', close);
+    return () => {
+      drawer.close();
+      document.body.style.overflow = scroll;
+      desktop.removeEventListener('change', close);
+    };
+  }, [isOpen, onClose]);
 
-   return (
-      <>
-         {/* Mobile Overlay */}
-         {isOpen && (
-            <div
-               className='fixed inset-0 bg-black/50 z-40 md:hidden'
-               onClick={onClose}
-               aria-hidden='true'
-            />
-         )}
-
-         {/* Sidebar */}
-         <aside
-            className={cn(
-               'fixed left-0 top-0 h-screen bg-white border-r border-gray-200 overflow-y-auto z-50 transition-transform duration-300 ease-in-out',
-               'w-64',
-               isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'
-            )}>
-            <div className='p-6 border-b border-gray-200'>
-               <h2 className='text-2xl font-bold text-gray-900'>
-                  Tommalu Admin
-               </h2>
-            </div>
-
-            <nav className='p-4 space-y-2'>
-               {adminNavItems.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = pathname === item.href;
-
-                  return (
-                     <Link
-                        key={item.href}
-                        href={item.href}
-                        className={cn(
-                           'flex items-center gap-3 px-4 py-3 rounded-lg transition-colors',
-                           isActive
-                              ? 'bg-[lab(66%_50.34_52.19)] text-white'
-                              : 'text-gray-700 hover:bg-gray-100'
-                        )}>
-                        <Icon className='w-5 h-5' />
-                        <span className='font-medium'>{item.name}</span>
-                     </Link>
-                  );
-               })}
-            </nav>
-
-            <div className='absolute bottom-0 w-full p-4 border-t border-gray-200 bg-white'>
-               <Button
-                  variant='ghost'
-                  className='w-full justify-start text-red-600 hover:text-red-700 hover:bg-red-50'
-                  onClick={handleLogout}
-                  disabled={logout.isPending}>
-                  {logout.isPending ? (
-                     <>
-                        <Spinner
-                           size='sm'
-                           className='mr-3'
-                        />
-                        Logging out...
-                     </>
-                  ) : (
-                     <>
-                        <LogOut className='w-5 h-5 mr-3' />
-                        Logout
-                     </>
-                  )}
-               </Button>
-            </div>
-         </aside>
-      </>
-   );
+  const menu = (
+    <div className="flex min-h-full flex-col bg-white">
+      <div className="flex items-center justify-between gap-2 px-5 py-4">
+        <Link onClick={onClose} href="/admin" className="text-xl font-black tracking-tight text-orange-700">
+          Tommalu <span className="text-sm font-semibold text-stone-600">Admin</span>
+        </Link>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close menu"
+          className="grid size-11 place-items-center rounded-full bg-stone-100 md:hidden"
+        >
+          <X size={19} />
+        </button>
+      </div>
+      <nav aria-label="Admin" className="flex-1 space-y-1 px-3 pb-4">
+        {adminNavItems.map(({ name, href, icon: Icon }) => {
+          const current = pathname === href || (href !== '/admin' && pathname?.startsWith(href + '/'));
+          return (
+            <Link
+              key={href}
+              href={href}
+              onClick={onClose}
+              aria-current={current ? 'page' : undefined}
+              className={cn(
+                'flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold',
+                current ? 'bg-orange-50 text-orange-800' : 'text-stone-600 hover:bg-stone-100',
+              )}
+            >
+              <Icon size={18} />
+              {name}
+            </Link>
+          );
+        })}
+      </nav>
+      <div className="border-t border-stone-100 p-3 pb-[max(12px,env(safe-area-inset-bottom))]">
+        <Button
+          variant="ghost"
+          className="min-h-11 w-full justify-start gap-3 text-red-700"
+          disabled={logout.isPending}
+          onClick={() => logout.mutate()}
+        >
+          {logout.isPending ? <Spinner size="sm" /> : <LogOut size={18} />} Logout
+        </Button>
+      </div>
+    </div>
+  );
+  return (
+    <>
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 overflow-y-auto border-r border-stone-200 md:block">
+        {menu}
+      </aside>
+      <dialog
+        ref={dialog}
+        aria-label="Admin navigation"
+        onCancel={onClose}
+        onClick={(e) => {
+          if (e.target === e.currentTarget) onClose();
+        }}
+        className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[90vw] overflow-y-auto overscroll-contain p-0 backdrop:bg-black/45"
+      >
+        {isOpen && menu}
+      </dialog>
+    </>
+  );
 }
