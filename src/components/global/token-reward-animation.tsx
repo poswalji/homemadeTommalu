@@ -52,7 +52,7 @@ export function TokenRewardAnimation() {
 
     useEffect(() => {
         const unseen = user?.unseenTokenRewards ?? 0;
-        if (unseen > 0 && !visible) {
+        if (unseen > 0) {
             setRewardAmount(unseen);
             setVisible(true);
             // Generate coin positions
@@ -64,7 +64,7 @@ export function TokenRewardAnimation() {
                 }))
             );
         }
-    }, [user?.unseenTokenRewards, visible]);
+    }, [user?.unseenTokenRewards]);
 
     const handleDismiss = () => {
         setVisible(false);
@@ -76,6 +76,7 @@ export function TokenRewardAnimation() {
             {visible && (
                 <motion.div
                     key="token-overlay"
+                    data-token-reward=""
                     className="fixed inset-0 z-[9999] flex items-center justify-center"
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}

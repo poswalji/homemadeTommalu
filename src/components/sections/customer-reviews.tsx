@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck, ChevronLeft, ChevronRight, Star } from "lucide-react";
 
 type Review = { rating: number; comment: string };
@@ -39,28 +40,28 @@ function ReviewCard({ review, active }: { review: Review; active: boolean }) {
 }
 
 export function CustomerReviews() {
-  const [summary, setSummary] = useState<Summary | null>(null);
   const [index, setIndex] = useState(0);
   const track = useRef<HTMLUListElement>(null);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 8000);
-    fetch(api.replace(/\/$/, "") + "/reviews/homepage", { signal: controller.signal, credentials: "omit" })
-      .then(async response => {
-        if (!response.ok) return;
+  // The existing create-review mutation invalidates the reviews query family.
+  const { data: summary } = useQuery<Summary | null>({
+    queryKey: ["reviews", "homepage"],
+    retry: false,
+    queryFn: async () => {
+      const controller = new AbortController();
+      const timeout = window.setTimeout(() => controller.abort(), 8000);
+      try {
+        const response = await fetch(api.replace(/\/$/, "") + "/reviews/homepage", {
+          signal: controller.signal, credentials: "omit", cache: "no-store",
+        });
+        if (!response.ok) return null;
         const { success, data } = await response.json();
-        if (success && data?.count > 0 && Number.isFinite(data.average) && Array.isArray(data.reviews)) {
-          setSummary(data);
-        }
-      })
-      .catch(() => { /* Optional content. Keep the order flow usable offline. */ })
-      .finally(() => window.clearTimeout(timeout));
-    return () => {
-      controller.abort();
-      window.clearTimeout(timeout);
-    };
-  }, []);
+        return success && data?.count > 0 && Number.isFinite(data.average) && Array.isArray(data.reviews)
+          ? data : null;
+      } finally {
+        window.clearTimeout(timeout);
+      }
+    },
+  });
 
   if (!summary) return null;
   const { count, average, reviews } = summary;
@@ -111,7 +112,7 @@ export function CustomerReviews() {
             }}
             className={"mt-5 flex snap-x snap-mandatory items-start gap-4 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:items-stretch " +
               (reviews.length === 3 ? "md:grid-cols-3" : multiple ? "md:grid-cols-2" : "md:grid-cols-1")}>
-            {reviews.map((review, i) => <ReviewCard key={i} review={review} active={i === index} />)}
+            {reviews.map((review, i) => <ReviewCard key={i + review.comment} review={review} active={i === index} />)}
           </ul>
         )}
         {multiple && (

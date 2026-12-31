@@ -344,6 +344,9 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
             duration: 6000,
           });
 
+          if (userRole === 'customer') {
+            QueryClient.invalidateQueries({ queryKey: ['reviews', 'prompt'] });
+          }
           // Order status update notifications for all users
           QueryClient.invalidateQueries({ queryKey: queryKeys.orders.my() });
           QueryClient.invalidateQueries({ queryKey: queryKeys.orders.detail(orderId) });
