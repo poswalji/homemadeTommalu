@@ -79,7 +79,18 @@ export interface PaginatedResponse<T> {
 }
 
 // Reviews API
+export type ReviewPrompt = { orderId: string; orderNumber?: string };
+
 export const reviewsApi = {
+  getPrompt: async (signal: AbortSignal) => {
+    const response = await apiClient.get<ApiResponse<ReviewPrompt | null>>(
+      '/reviews/customer/prompt', { signal }
+    );
+    return response.data.data;
+  },
+  dismissPrompt: (orderId: string) =>
+    apiClient.post('/reviews/customer/prompt/' + orderId + '/dismiss'),
+
   // Get reviews for a store
   getStoreReviews: async (
     storeId: string,

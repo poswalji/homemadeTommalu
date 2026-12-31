@@ -12,6 +12,7 @@ import { SocketProvider } from '@/context/socket-context';
 import { HomemadeProvider } from '@/context/homemade-context';
 import { Suspense } from 'react';
 import { DeliveryFloatingButton } from '@/components/layout/delivery-floating-button';
+import { DeliveryReviewPrompt } from '@/components/reviews/delivery-review-prompt';
 import { TokenRewardAnimation } from '@/components/global/token-reward-animation';
 
 const figtree = Figtree({
@@ -185,6 +186,7 @@ export default function RootLayout({
                               <Suspense>{children}</Suspense>
                               <DeliveryFloatingButton />
                               <TokenRewardAnimation />
+                              <DeliveryReviewPrompt />
                               <PushNotificationManager />
                               <PwaInstallPrompt />
                            </SocketProvider>
