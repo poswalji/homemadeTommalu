@@ -82,12 +82,12 @@ export default function CustomerReviewsPage() {
 
       {/* Reviews List */}
       <Card>
-        <CardHeader>
+        <CardHeader className="p-3 sm:p-5">
           <CardTitle className="text-lg sm:text-xl">
-            Your Reviews ({reviewsData?.total ?? 0})
+            {reviewsData?.total ?? 0} {reviewsData?.total === 1 ? 'review' : 'reviews'}
           </CardTitle>
         </CardHeader>
-        <CardContent>
+        <CardContent className="px-3 pb-3 sm:px-5 sm:pb-5">
           {isError ? <Button onClick={()=>refetch()}>Retry loading reviews</Button> : isLoading ? (
             <div className="space-y-3">
               {[1, 2, 3, 4, 5].map((i) => (
@@ -128,12 +128,12 @@ export default function CustomerReviewsPage() {
                           {review.storeComment && (
                             <p className="text-sm text-gray-700 mb-2">{review.storeComment}</p>
                           )}
-                          <div className="flex flex-wrap gap-4 text-xs text-gray-500">
+                          <div className="flex flex-wrap gap-2 text-xs text-stone-600">
                             <span>
                               Order #{orderReference(review.orderId)}
                             </span>
                             <span>•</span>
-                            <span>{new Date(review.createdAt).toLocaleDateString()}</span>
+                            <span>{new Date(review.createdAt).toLocaleDateString('en-IN', {timeZone:'Asia/Kolkata',day:'numeric',month:'short',year:'numeric'})}</span>
                             {review.storeResponse?.response && (
                               <>
                                 <span>•</span>

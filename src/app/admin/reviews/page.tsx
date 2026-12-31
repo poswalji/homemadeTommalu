@@ -83,6 +83,7 @@ function ReviewCard({ review, onSaved }: { review: Review; onSaved: () => void }
           </div>
           <textarea id={'reply-' + id} autoFocus dir="auto" rows={3} value={draft.text} maxLength={500}
             placeholder="Write a reply to the customer…" disabled={mutation.isPending}
+            onFocus={event => event.currentTarget.parentElement?.scrollIntoView({ block: 'center', behavior: 'instant' })}
             onChange={e => setDraft({ ...draft, text: e.target.value })}
             className="mt-1.5 block w-full resize-y rounded-xl border border-stone-300 p-3 text-base focus:outline-orange-600" />
           <p className="mt-2 text-xs text-stone-600">The customer will see this in My Reviews.</p>
@@ -119,7 +120,7 @@ export default function AdminReviewsPage() {
   };
 
   return (
-    <div className="mx-auto max-w-3xl space-y-4">
+    <div className="mx-auto max-w-3xl space-y-4 pb-24">
       <header className="flex items-center justify-between gap-2">
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Customer reviews</h1>
         <button type="button" aria-label="Refresh reviews" className="grid size-11 shrink-0 place-items-center rounded-xl border border-stone-200 bg-white"
