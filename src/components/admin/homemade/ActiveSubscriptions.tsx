@@ -27,6 +27,10 @@ interface Subscription {
   quantity?: number;
   rotiPreference?: string;
   adminNotes?: string;
+  manualChannel?: string;
+  paymentStatus?: string;
+  amountReceived?: number;
+  paymentMethod?: string;
   deliverySequence?: number;
   pausedDaysUsed?: number;
   pauseRequests?: Array<{ _id: string; date: string; status: string; reason: string }>;
@@ -338,6 +342,11 @@ export function ActiveSubscriptions() {
                   <strong className="shrink-0">{s.price == null ? '—' : rupees(s.price)}</strong>
                 </div>
                 <p className="text-stone-700">
+                  {s.manualChannel && <span className="mb-1 block text-xs font-semibold text-orange-900">
+                    {s.manualChannel==='whatsapp'?'WhatsApp':s.manualChannel==='call'?'Call':'Offline'} · {s.paymentStatus}
+                    {s.paymentMethod && s.paymentMethod!=='pending' ? ' · '+(s.paymentMethod==='whatsapp_upi'?'UPI':s.paymentMethod.replace('_',' ')) : ''}
+                    {s.amountReceived!=null && s.price>s.amountReceived ? ' · Due '+rupees(s.price-s.amountReceived) : ''}
+                  </span>}
                   {slots(s.planType)} · Qty {s.quantity || 1}
                   {s.rotiPreference && ' · ' + s.rotiPreference}
                 </p>

@@ -1,582 +1,202 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import {
-  Dialog,
-  DialogContent,
+import {useEffect,useRef,useState} from 'react';
+import {X,Minus,Plus} from 'lucide-react';
+import api from '@/lib/axios';
+import {toast} from 'sonner';
 
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { subscriptionApi } from '@/services/api/subscription.api';
-import { toast } from 'sonner';
-import {
-  User,
-  Phone,
-  MapPin,
-  Calendar,
-  DollarSign,
-  Utensils,
-  Sun,
-  Moon,
-  Plus,
-  Loader2,
-  CheckCircle2,
+type Props={isOpen:boolean; onClose:()=>void; onSuccess:()=>void};
+type Plan={_id:string;planType:string;title:string;duration:number;price:number};
+type Config={plans:Plan[];areas:string[];today:string};
+const blank={name:'',street:'',landmark:'',area:'',city:'Jaipur',pincode:''};
+const base='/subscriptions/manual';
+const field='grid min-w-0 gap-1 text-xs font-semibold text-stone-600';
+const input='min-h-11 min-w-0 w-full rounded-xl border border-stone-300 bg-white px-2 text-base font-normal text-stone-950';
+const pick=(on:boolean)=>'min-h-11 min-w-0 flex-1 rounded-xl border px-1 text-sm font-semibold '+(on?
+    'border-orange-500 bg-orange-50 text-orange-900':'border-stone-200 bg-white text-stone-600');
+const money=(v:number)=>'₹'+Number(v.toFixed(2)).toLocaleString('en-IN',{maximumFractionDigits:2});
+const mobile=(s:string)=>s.replace(/\D/g,'').replace(/^(?:91|0)(?=[6-9]\d{9}$)/,'');
+const labelDate=(value:number)=>new Date(value).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 
-  FileText,
-  CreditCard,
-  Navigation,
-} from 'lucide-react';
-import { isoDay } from '@/components/admin/homemade/subscription-ui';
-import { apiClient } from '@/lib/axios';
-
-interface AddManualSubscriptionModalProps {
-  isOpen: boolean;
-  onClose: () => void;
-  onSuccess: () => void;
+export function AddManualSubscriptionModal(props:Props){
+    return props.isOpen?<Form {...props}/>:null;
 }
-
-export function AddManualSubscriptionModal({
-  isOpen,
-  onClose,
-  onSuccess,
-}: AddManualSubscriptionModalProps) {
-  const [loading, setLoading] = useState(false);
-  const [plans, setPlans] = useState<any[]>([]);
-
-  // Form Fields
-  const [customerName, setCustomerName] = useState('');
-  const [mobileNumber, setMobileNumber] = useState('');
-  const [street, setStreet] = useState('');
-  const [landmark, setLandmark] = useState('');
-  const [city, setCity] = useState('Jaipur');
-  const [pincode, setPincode] = useState('302001');
-
-  const [planType, setPlanType] = useState<'lunch' | 'dinner' | 'both'>('lunch');
-  const [duration, setDuration] = useState<number>(30);
-  const [startDate, setStartDate] = useState<string>(() => {
-    const today = new Date();
-    return isoDay(today);
-  });
-  const [quantity, setQuantity] = useState<number>(1);
-  const [rotiPreference, setRotiPreference] = useState('4 Roti (Standard)');
-  const [deliverySequence, setDeliverySequence] = useState<number | string>(0);
-  const [customPrice, setCustomPrice] = useState<string | null>(null);
-
-  const [paymentMethod, setPaymentMethod] = useState('whatsapp_upi');
-  const [paymentStatus, setPaymentStatus] = useState('paid');
-  const [adminNotes, setAdminNotes] = useState('');
-
-  useEffect(() => {
-    if (!isOpen) return;
-    let active = true;
-    apiClient.get('/homemade/plans').then(res => {
-      if (active && Array.isArray(res.data?.data)) setPlans(res.data.data);
-    }).catch(() => { if (active) toast.error('Could not load plans. Enter the agreed price manually.'); });
-    return () => { active = false; };
-  }, [isOpen]);
-
-  const suggested = plans.find(p => p.isActive !== false && p.planType === planType && (p.duration || 30) === duration);
-  const price = customPrice ?? (suggested ? suggested.price * quantity : '');
-  useEffect(() => { setCustomPrice(null); }, [planType, duration, quantity]);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!(Number(price) > 0)) { toast.error('Enter the agreed plan price'); return; }
-    if (!customerName.trim()) {
-      toast.error('Customer name is required (ग्राहक का नाम लिखें)');
-      return;
-    }
-
-    const cleanPhone = mobileNumber.replace(/\D/g, '');
-    if (cleanPhone.length < 10) {
-      toast.error('Please enter a valid 10-digit mobile number');
-      return;
-    }
-
-    if (!street.trim()) {
-      toast.error('Delivery street / address is required (डिलीवरी पता लिखें)');
-      return;
-    }
-
-    try {
-      setLoading(true);
-
-      const payload = {
-        customerName: customerName.trim(),
-        mobileNumber: cleanPhone,
-        deliveryAddress: {
-          street: street.trim(),
-          landmark: landmark.trim(),
-          city: city.trim() || 'Jaipur',
-          pincode: pincode.trim() || '302001',
-        },
-        planType,
-        planName: `${planType === 'both' ? 'Lunch + Dinner' : planType.toUpperCase()} ${duration}-Days Tiffin Plan`,
-        duration: Number(duration),
-        startDate: startDate,
-        quantity: Number(quantity) || 1,
-        rotiPreference,
-        price: Number(price),
-        paymentMethod,
-        paymentStatus,
-        deliverySequence: Number(deliverySequence) || 0,
-        adminNotes: adminNotes.trim(),
-      };
-
-      await subscriptionApi.createManualSubscription(payload);
-
-      toast.success('Subscriber Added Successfully!', {
-        description: `Active ${duration}-day subscription created for ${customerName}. Start date: ${startDate}.`,
-      });
-
-      onSuccess();
-      handleClose();
-    } catch (err: any) {
-      console.error('Manual subscription error:', err);
-      toast.error(
-        err?.response?.data?.message || 'Failed to create subscription. Please check fields.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleClose = () => {
-    setCustomerName('');
-    setMobileNumber('');
-    setStreet('');
-    setLandmark('');
-    setAdminNotes('');
-    setPlanType('lunch');
-    setQuantity(1);
-    setDuration(30);
-    setCustomPrice(null);
-    setStartDate(isoDay(new Date()));
-    setCity('Jaipur');
-    setPincode('302001');
-    setRotiPreference('4 Roti (Standard)');
-    setDeliverySequence(0);
-    setPaymentMethod('whatsapp_upi');
-    setPaymentStatus('paid');
-    onClose();
-  };
-
-  return (
-    <Dialog open={isOpen} onOpenChange={open => { if (!open && !loading) handleClose(); }}>
-      <DialogContent className="sm:max-w-[620px] max-h-[94dvh] overflow-y-auto overscroll-contain [overflow-wrap:anywhere] [&_input]:min-h-11 [&_input]:min-w-0 [&_input]:text-base [&_select]:min-h-11 [&_select]:text-base [&_textarea]:text-base [&_button]:min-h-11 [&>button]:w-11 [&>button]:grid [&>button]:place-items-center [&>button]:top-1 [&>button]:right-1 p-0 sm:rounded-2xl border-0 shadow-2xl">
-        <header className="border-b border-stone-200 p-4 pr-12">
-          <DialogTitle className="text-xl font-black">Add subscriber</DialogTitle>
-          <DialogDescription>Activate a tiffin plan for a WhatsApp or offline customer.</DialogDescription>
-        </header>
-        {/* Form Body */}
-        <form onSubmit={handleSubmit} className="min-w-0 px-4 sm:px-6 space-y-5 bg-white">
-          {/* Section 1: Customer Info */}
-          <div className="space-y-3">
-            <span className="text-xs font-bold text-gray-500 uppercase tracking-wider block">
-              1. ग्राहक का विवरण (Customer Details)
-            </span>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <Label htmlFor="custName" className="text-xs font-semibold text-gray-700">
-                  Customer Name *
-                </Label>
-                <div className="relative mt-1">
-                  <User className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <Input
-                    id="custName"
-                    placeholder="e.g. Rahul Sharma"
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    className="pl-9 text-sm rounded-xl border-gray-200 focus-visible:ring-emerald-500"
-                    required
-                  />
+function Form({onClose,onSuccess}:Props) {
+    const dialog=useRef<HTMLDialogElement>(null);
+    const saving=useRef(false);
+    const last=useRef({serialized:'',id:''});
+    const [busy,setBusy]=useState(false);
+    const [config,setConfig]=useState<Config>();
+    const [retry,setRetry]=useState(0);
+    const [error,setError]=useState('');
+    const [channel,setChannel]=useState('whatsapp');
+    const [phone,setPhone]=useState('');
+    const [customer,setCustomer]=useState(blank);
+    const [hint,setHint]=useState('');
+    const [meal,setMeal]=useState('lunch');
+    const [planId,setPlanId]=useState('');
+    const [days,setDays]=useState('30');
+    const [start,setStart]=useState('');
+    const [qty,setQty]=useState(1);
+    const [override,setOverride]=useState<string|null>(null);
+    const [payment,setPayment]=useState('pending');
+    const [received,setReceived]=useState<string|null>(null);
+    const [roti,setRoti]=useState('4 Roti (Standard)');
+    const [sequence,setSequence]=useState('');
+    const [notes,setNotes]=useState('');
+    const number=mobile(phone);
+    const valid=/^[6-9]\d{9}$/.test(number);
+    const plans=config?.plans.filter(p=>p.planType===meal)||[];
+    const plan=plans.find(p=>p._id===planId);
+    const duration=plan?.duration??Number(days);
+    const total=override??(plan?String(Number((plan.price*qty).toFixed(2))):'');
+    const price=Number(total);
+    const paid=payment==='pending'?0:Number(received??total);
+    const end=Date.parse(start)+(duration-1)*86400000;
+    const endLabel=Number.isFinite(end)&&duration>0&&duration<=365?labelDate(end):'—';
+    const changePlan=(id:string)=>{
+        setPlanId(id);setOverride(null);setReceived(null);setPayment('pending');setError('');
+    };
+    useEffect(()=>{
+        const el=dialog.current!;
+        const overflow=document.body.style.overflow;
+        document.body.style.overflow='hidden';
+        el.showModal();el.focus();
+        return ()=>{el.close();document.body.style.overflow=overflow;};
+    },[]);
+    useEffect(()=>{
+        let active=true;
+        api.get(base+'/options').then(({data})=>{
+            if(!active)return;
+            const c:Config=data.data;
+            setConfig(c);setStart(c.today);
+            const initial=c.plans.find(p=>p.planType==='lunch')||c.plans[0];
+            setMeal(initial?.planType||'lunch');setPlanId(initial?._id||'');
+        }).catch(()=>{if(active)setError('Unable to load plans. Please retry.');});
+        return ()=>{active=false;};
+    },[retry]);
+    useEffect(()=>{
+        if(!valid)return;
+        let active=true;
+        const timer=setTimeout(()=>{
+            api.post(base+'/customer',{mobileNumber:number}).then(({data})=>{
+                if(!active)return;
+                const known=data.data;
+                setHint(known.name?'Previous details found · verify address':'New subscriber');
+                setCustomer(c=>({...(!c.street?known:c),name:c.name||known.name,area:c.area||known.area}));
+            }).catch(()=>{if(active)setHint('Enter customer details manually');});
+        },300);
+        return ()=>{active=false;clearTimeout(timer);};
+    },[number,valid]);
+    const save=async()=>{
+        if(saving.current||!config)return;
+        if(!valid||!customer.name.trim()||!customer.street.trim())return setError('Enter mobile, name and address.');
+        if(!start||start<config.today||!Number.isInteger(duration)||duration<1||duration>365)return setError('Check start date and days.');
+        if(!(price>0)||paid>price||(payment!=='pending'&&!(paid>0)))return setError('Check total and amount received.');
+        saving.current=true;setBusy(true);setError('');
+        try {
+            const {name,...address}=customer;
+            const payload={channel,customerName:name.trim(),mobileNumber:number,
+                deliveryAddress:{...address,area:config.areas.includes(address.area)?address.area:''},
+                planType:meal,planId:plan?._id,duration,startDate:start,quantity:qty,price,
+                agreedPrice:override!==null||!plan,paymentMethod:payment,amountReceived:paid,
+                rotiPreference:roti,deliverySequence:Number(sequence),adminNotes:notes};
+            const serialized=JSON.stringify(payload);
+            if(last.current.serialized!==serialized)last.current={serialized,id:crypto.randomUUID()};
+            const {data}=await api.post(base,{...payload,requestId:last.current.id});
+            const msg=data.replayed?'Subscription already saved':start>config.today?'Subscription scheduled':'Subscription added';
+            if(data.deliveryWarning)toast.warning(msg+' · '+data.deliveryWarning);
+            else toast.success(msg+' · '+name);
+            onSuccess();onClose();
+        }catch(e:any){
+            const response=e.response?.data;
+            setError(response?.error?.message||response?.message||'Could not confirm. Retry here to check the same subscription.');
+        }finally{saving.current=false;setBusy(false);}
+    };
+    return <dialog ref={dialog} aria-label="Add subscription" onCancel={e=>{e.preventDefault();if(!saving.current)onClose();}}
+        className="fixed inset-0 m-auto w-full overflow-hidden rounded-2xl bg-white p-0 text-stone-900 shadow-xl backdrop:bg-black/50"
+        style={{height:'min(100dvh,860px)',maxHeight:'100dvh',maxWidth:'min(100vw,32rem)'}}>
+        <div className="flex h-full flex-col">
+            <header className="flex items-center justify-between border-b px-4 py-2">
+                <h2 className="text-lg font-bold">Add subscription</h2>
+                <button disabled={busy} aria-label="Close" onClick={onClose} className="grid h-11 w-11 place-items-center"><X size={20}/></button>
+            </header>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+            {!config?<div className="p-5">{error?<button onClick={()=>{setError('');setRetry(v=>v+1);}}>Reload plans</button>:'Loading plans…'}</div>:
+            <fieldset disabled={busy} className="grid min-w-0 gap-3 p-4">
+                <div className="flex gap-1">{['WhatsApp','Call','Offline'].map(c=>
+                    <button key={c} className={pick(c.toLowerCase()===channel)} aria-pressed={c.toLowerCase()===channel}
+                        onClick={()=>setChannel(c.toLowerCase())}>{c}</button>)}</div>
+                <label className={field}>Mobile number<input className={input} type="tel" maxLength={18} autoComplete="off" placeholder="10-digit mobile"
+                    value={phone} onChange={e=>{if(valid&&mobile(e.target.value)!==number)setCustomer(blank);
+                        setPhone(e.target.value);setHint('');setError('');}}/></label>
+                {hint&&<p role="status" className="text-xs text-stone-600">{hint}</p>}
+                <div className="grid grid-cols-2 gap-2">
+                    <label className={field}>Name<input className={input} maxLength={90} autoComplete="off" value={customer.name}
+                        onChange={e=>setCustomer({...customer,name:e.target.value})}/></label>
+                    <label className={field}>Area<select className={input} value={config.areas.includes(customer.area)?customer.area:''}
+                        onChange={e=>setCustomer({...customer,area:e.target.value})}>
+                        <option value="">Auto-detect</option>{config.areas.map(a=><option key={a}>{a}</option>)}</select></label>
                 </div>
-              </div>
-
-              <div>
-                <Label htmlFor="custMobile" className="text-xs font-semibold text-gray-700">
-                  WhatsApp / Phone Number *
-                </Label>
-                <div className="relative mt-1">
-                  <Phone className="w-4 h-4 text-emerald-600 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <Input
-                    id="custMobile"
-                    placeholder="10-digit number (e.g. 9829012345)"
-                    value={mobileNumber}
-                    onChange={(e) => setMobileNumber(e.target.value)}
-                    maxLength={14}
-                    className="pl-9 text-sm rounded-xl border-gray-200 focus-visible:ring-emerald-500"
-                    required
-                  />
+                <label className={field}>Delivery address<input className={input} placeholder="House, hostel or gate" maxLength={300} value={customer.street}
+                    onChange={e=>setCustomer({...customer,street:e.target.value,landmark:'',city:'Jaipur',pincode:''})}/></label>
+                <div className="flex gap-1 border-t pt-3">{['Lunch','Dinner','Both'].map(s=>{
+                    const type=s.toLowerCase();
+                    return <button key={s} className={pick(meal===type)} aria-pressed={meal===type} onClick={()=>{
+                        if(type===meal)return;
+                        setMeal(type);changePlan(config.plans.find(p=>p.planType===type&&p.duration===duration)?._id||
+                            config.plans.find(p=>p.planType===type)?._id||'');
+                    }}>{s}</button>;
+                })}</div>
+                <label className={field}>Tiffin plan<select className={input} value={planId} onChange={e=>changePlan(e.target.value)}>
+                    {plans.map(p=><option value={p._id} key={p._id}>{p.duration} days · {money(p.price)} · {p.title}</option>)}
+                    <option value="">Custom plan</option>
+                </select></label>
+                {!plan&&<label className={field}>Days<input className={input} inputMode="numeric" type="number" min={1} max={365}
+                    value={days} onChange={e=>{setDays(e.target.value);changePlan('');}}/></label>}
+                <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-2">
+                    <label className={field}>Start date<input className={input+' appearance-none'} type="date" min={config.today}
+                        value={start} onChange={e=>setStart(e.target.value)}/></label>
+                    <div className={field}>Qty per meal<div className="flex items-center justify-between">
+                        {[-1,0,1].map(n=>n===0?<b key={n} className="text-base">{qty}</b>:
+                            <button key={n} disabled={qty+n<1||qty+n>100} className="grid h-11 w-10 place-items-center rounded-xl bg-orange-50 text-orange-900 disabled:opacity-40"
+                                aria-label={n>0?'Increase quantity':'Decrease quantity'} onClick={()=>{setQty(qty+n);changePlan(planId);}}>
+                                {n>0?<Plus size={16}/>:<Minus size={16}/>}</button>)}
+                    </div></div>
                 </div>
-              </div>
+                <p className="rounded-xl bg-orange-50 px-3 py-2 text-sm text-orange-950">Ends <b>{endLabel}</b> · {duration*qty*(meal==='both'?2:1)} meals</p>
+                <div className="grid grid-cols-2 gap-2">
+                    <label className={field}>Total price ₹<input className={input} type="number" inputMode="decimal" value={total}
+                        onChange={e=>{setOverride(e.target.value);setReceived(null);setPayment('pending');}}/></label>
+                    <label className={field}>Payment<select className={input} value={payment}
+                        onChange={e=>{setPayment(e.target.value);setReceived(null);}}>
+                        <option value="pending">Pending</option><option value="whatsapp_upi">UPI</option>
+                        <option value="cash">Cash</option><option value="bank_transfer">Bank transfer</option>
+                    </select></label>
+                </div>
+                {payment!=='pending'&&<label className={field}>Amount received ₹<input type="number" inputMode="decimal" className={input}
+                    value={received??total} onChange={e=>setReceived(e.target.value)}/></label>}
+                <details><summary className="cursor-pointer py-2 text-sm font-semibold">Roti, delivery details & notes</summary>
+                    <div className="grid gap-2">
+                        <label className={field}>Roti preference<select className={input} value={roti} onChange={e=>setRoti(e.target.value)}>
+                            {['4 Roti (Standard)','5 Roti (Extra)','6 Roti','Ghee Roti (4 Pcs)','Plain / No Roti (Rice Extra)'].map(v=><option key={v}>{v}</option>)}
+                        </select></label>
+                        {(['landmark','city','pincode'] as const).map(k=><label className={field} key={k}>{k==='pincode'?'PIN code':k==='city'?'City':'Landmark'}
+                            <input className={input} value={customer[k]} onChange={e=>setCustomer({...customer,[k]:e.target.value})}/></label>)}
+                        <label className={field}>Delivery stop number<input className={input} type="number" inputMode="numeric" value={sequence} onChange={e=>setSequence(e.target.value)}/></label>
+                        <label className={field}>Admin notes<input className={input} maxLength={400} value={notes} onChange={e=>setNotes(e.target.value)}/></label>
+                    </div>
+                </details>
+            </fieldset>}
             </div>
-          </div>
-
-          {/* Section 2: Delivery Address */}
-          <div className="space-y-3 pt-2 border-t border-gray-100">
-            <span className="text-xs font-bold text-gray-500 uppercase tracking-wider block">
-              2. डिलीवरी पता (Delivery Address)
-            </span>
-
-            <div>
-              <Label htmlFor="street" className="text-xs font-semibold text-gray-700">
-                House / Flat No, Street, Building, Area *
-              </Label>
-              <div className="relative mt-1">
-                <MapPin className="w-4 h-4 text-rose-500 absolute left-3 top-3" />
-                <textarea
-                  id="street"
-                  rows={2}
-                  placeholder="e.g. Flat 302, Royal Residency, Near Durgapura Railway Station"
-                  value={street}
-                  onChange={(e) => setStreet(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                  required
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div>
-                <Label htmlFor="landmark" className="text-xs font-semibold text-gray-700">
-                  Landmark
-                </Label>
-                <Input
-                  id="landmark"
-                  placeholder="Near Park / Mandir"
-                  value={landmark}
-                  onChange={(e) => setLandmark(e.target.value)}
-                  className="mt-1 text-sm rounded-xl border-gray-200"
-                />
-              </div>
-              <div>
-                <Label htmlFor="city" className="text-xs font-semibold text-gray-700">
-                  City
-                </Label>
-                <Input
-                  id="city"
-                  value={city}
-                  onChange={(e) => setCity(e.target.value)}
-                  className="mt-1 text-sm rounded-xl border-gray-200"
-                />
-              </div>
-              <div>
-                <Label htmlFor="pincode" className="text-xs font-semibold text-gray-700">
-                  Pincode
-                </Label>
-                <Input
-                  id="pincode"
-                  value={pincode}
-                  onChange={(e) => setPincode(e.target.value)}
-                  className="mt-1 text-sm rounded-xl border-gray-200"
-                />
-              </div>
-            </div>
-
-            {/* Route Sequence Setting */}
-            <div className="p-3 bg-amber-50/70 border border-amber-200/80 rounded-xl space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="delSeq" className="text-xs font-bold text-amber-900 flex items-center gap-1.5">
-                  <Navigation className="h-3.5 w-3.5 text-amber-600" />
-                  Delivery Route Priority (रूट स्टॉप प्राथमिकता)
-                </Label>
-                <span className="text-xs text-amber-700 bg-amber-100 px-2 py-0.5 rounded-full font-bold">
-                  {Number(deliverySequence) > 0 ? `Stop #${deliverySequence}` : 'Auto On-The-Way'}
-                </span>
-              </div>
-              <div className="grid grid-cols-2 gap-2 items-center">
-                <Input
-                  id="delSeq"
-                  type="number"
-                  min={0}
-                  max={999}
-                  value={deliverySequence}
-                  onChange={(e) => setDeliverySequence(e.target.value)}
-                  placeholder="0 (Auto Highway → Gate → Hostels)"
-                  className="text-xs font-mono bg-white"
-                />
-                <p className="text-xs text-stone-500 leading-tight">
-                  0 = ऑटो डिटेक्ट (हाईवे से गेट व हॉस्टल क्रम)। 1, 2, 3 = राइडर के लिए पहला/दूसरा स्टॉप।
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Section 3: Meal Plan & Slot Selection */}
-          <div className="space-y-3 pt-2 border-t border-gray-100">
-            <span className="text-xs font-bold text-gray-500 uppercase tracking-wider block">
-              3. टिफिन स्लॉट व अवधि (Plan & Meals)
-            </span>
-
-            {/* Meal Slot Selection (Lunch, Dinner, Both) */}
-            <div>
-              <Label className="text-xs font-semibold text-gray-700 block mb-1.5">
-                समय / स्लॉट (Meal Slot)
-              </Label>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPlanType('lunch')}
-                  className={`p-3 rounded-2xl border text-left transition-all flex flex-wrap items-center justify-between gap-1 ${
-                    planType === 'lunch'
-                      ? 'border-orange-500 bg-orange-50/80 shadow-sm'
-                      : 'border-gray-200 hover:border-gray-300'
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-orange-900">
-                    <Sun className="w-4 h-4 text-orange-500" />
-                    <span>दोपहर (Lunch)</span>
-                  </div>
-                  <span className="text-[11px] text-gray-500">11:30 AM – 2 PM</span>
+            <footer className="border-t p-3" style={{paddingBottom:'max(12px,env(safe-area-inset-bottom))'}}>
+                {error&&<p role="alert" className="mb-2 text-sm font-semibold text-red-700">{error}</p>}
+                <p className="mb-2 flex justify-between text-xs font-semibold"><span>{start&&config&&start>config.today?'Scheduled start':'Starts today'} · {meal==='both'?'Lunch + Dinner':meal}</span>
+                    <span>{paid===price&&price>0?'Paid':'Due '+money(price-paid)}</span></p>
+                <button disabled={busy||!config} onClick={save} className="flex min-h-12 w-full items-center justify-between rounded-xl bg-orange-700 px-4 font-bold text-white disabled:opacity-60">
+                    <span>{busy?'Saving…':'Add subscription'}</span><span>{money(price)}</span>
                 </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPlanType('dinner')}
-                  className={`p-3 rounded-2xl border text-left transition-all flex flex-wrap items-center justify-between gap-1 ${
-                    planType === 'dinner'
-                      ? 'border-indigo-500 bg-indigo-50/80 shadow-sm'
-                      : 'border-gray-200 hover:border-gray-300'
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-900">
-                    <Moon className="w-4 h-4 text-indigo-500" />
-                    <span>रात (Dinner)</span>
-                  </div>
-                  <span className="text-[11px] text-gray-500">7:30 – 10 PM</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setPlanType('both')}
-                  className={`p-3 rounded-2xl border text-left transition-all flex flex-wrap items-center justify-between gap-1 ${
-                    planType === 'both'
-                      ? 'border-emerald-500 bg-emerald-50/80 shadow-sm'
-                      : 'border-gray-200 hover:border-gray-300'
-                  }`}
-                >
-                  <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-900">
-                    <Utensils className="w-4 h-4 text-emerald-500" />
-                    <span>दोनों (Both)</span>
-                  </div>
-                  <span className="text-[11px] text-gray-500">2 meals per day</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Duration & Start Date */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="sm:col-span-2">
-                <Label htmlFor="duration" className="text-xs font-semibold text-gray-700">
-                  अवधि (Duration)
-                </Label>
-                <div className="flex items-center gap-1 mt-1">
-                  {[3, 7, 15, 30].map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => setDuration(d)}
-                      className={`flex-1 py-1.5 text-xs font-bold rounded-xl border transition-all ${
-                        duration === d
-                          ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
-                          : 'bg-gray-50 text-gray-700 border-gray-200 hover:bg-gray-100'
-                      }`}
-                    >
-                      {d}d
-                    </button>
-                  ))}
-                  <Input
-                    type="number"
-                    min="1"
-                    max="365"
-                    value={duration}
-                    onChange={(e) => setDuration(Math.max(1, Number(e.target.value) || 1))}
-                    id="duration" className="w-16 px-1 text-xs font-bold rounded-xl border-gray-200 text-center"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <Label htmlFor="startDate" className="text-xs font-semibold text-gray-700">
-                  Start Date (शुरुआत)
-                </Label>
-                <div className="relative mt-1">
-                  <Calendar className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <Input
-                    id="startDate"
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => setStartDate(e.target.value)}
-                    className="pl-9 text-xs rounded-xl border-gray-200"
-                    required
-                  />
-                </div>
-              </div>
-
-              <div>
-                <Label htmlFor="quantity" className="text-xs font-semibold text-gray-700">
-                  Quantity (टिफिन)
-                </Label>
-                <Input
-                  id="quantity"
-                  type="number"
-                  min="1"
-                  max="10"
-                  value={quantity}
-                  onChange={(e) => setQuantity(Math.max(1, Number(e.target.value) || 1))}
-                  className="mt-1 text-sm font-bold text-center rounded-xl border-gray-200"
-                />
-              </div>
-            </div>
-
-            {/* Roti Preference & Agreed Price */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <Label htmlFor="rotiPref" className="text-xs font-semibold text-gray-700">
-                  Roti Preference (रोटी)
-                </Label>
-                <select
-                  id="rotiPref"
-                  value={rotiPreference}
-                  onChange={(e) => setRotiPreference(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-gray-200 bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="4 Roti (Standard)">4 Roti (Standard Regular)</option>
-                  <option value="5 Roti (Extra)">5 Roti (Heavy Meal)</option>
-                  <option value="6 Roti">6 Roti</option>
-                  <option value="Ghee Roti (4 Pcs)">Ghee Roti (Desi Ghee)</option>
-                  <option value="Plain / No Roti (Rice Extra)">No Roti (Only Rice Extra)</option>
-                </select>
-              </div>
-
-              <div>
-                <Label htmlFor="totalPrice" className="text-xs font-semibold text-gray-700">
-                  Agreed Total Package Price (कुल राशि) *
-                </Label>
-                <div className="relative mt-1">
-                  <span className="text-xs text-gray-500 font-bold absolute left-3 top-1/2 -translate-y-1/2">
-                    ₹
-                  </span>
-                  <Input
-                    id="totalPrice"
-                    type="number"
-                    min="1"
-                    value={price}
-                    onChange={(e) => setCustomPrice(e.target.value)}
-                    className="pl-7 text-sm font-black text-gray-900 rounded-xl border-gray-200 focus-visible:ring-emerald-500"
-                    required
-                  />
-                </div>
-                <span className="text-xs text-gray-400 mt-0.5 block">
-                  Effective ~₹
-                  {(
-                    Number(price) /
-                    Math.max(1, duration * (planType === 'both' ? 2 : 1) * quantity)
-                  ).toFixed(1)}{' '}
-                  / meal
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {/* Section 4: Payment & Delivery Note */}
-          <div className="space-y-3 pt-2 border-t border-gray-100">
-            <span className="text-xs font-bold text-gray-500 uppercase tracking-wider block">
-              4. भुगतान व विशेष निर्देश (Payment & Notes)
-            </span>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <Label htmlFor="paymentMethod" className="text-xs font-semibold text-gray-700">
-                  Payment Method
-                </Label>
-                <select
-                  id="paymentMethod"
-                  value={paymentMethod}
-                  onChange={(e) => setPaymentMethod(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-gray-200 bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="whatsapp_upi">WhatsApp UPI / QR Scan</option>
-                  <option value="cash">Cash on 1st Delivery</option>
-                  <option value="gpay_phonepe">GPay / PhonePe Direct</option>
-                  <option value="bank_transfer">Bank Transfer / NEFT</option>
-                </select>
-              </div>
-
-              <div>
-                <Label htmlFor="paymentStatus" className="text-xs font-semibold text-gray-700">
-                  Payment Status
-                </Label>
-                <select
-                  id="paymentStatus"
-                  value={paymentStatus}
-                  onChange={(e) => setPaymentStatus(e.target.value)}
-                  className="mt-1 w-full px-3 py-2 text-xs rounded-xl border border-gray-200 bg-white text-gray-900 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                >
-                  <option value="paid">✅ Paid (Advance Received)</option>
-                  <option value="pending">⏳ Pending (To Collect)</option>
-                  <option value="partial">🌗 Partial Advance</option>
-                </select>
-              </div>
-            </div>
-
-            <div>
-              <Label htmlFor="notes" className="text-xs font-semibold text-gray-700">
-                Delivery Boy / Kitchen Note (Optional)
-              </Label>
-              <div className="relative mt-1">
-                <FileText className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
-                <textarea
-                  id="notes"
-                  rows={2}
-                  placeholder="e.g. Deliver on 2nd floor, less spicy food, call on arrival"
-                  value={adminNotes}
-                  onChange={(e) => setAdminNotes(e.target.value)}
-                  className="w-full pl-9 pr-3 py-2 text-xs rounded-xl border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                />
-              </div>
-            </div>
-          </div>
-
-          <DialogFooter className="sticky bottom-0 z-10 border-t border-stone-200 bg-white py-3 flex-row flex-wrap items-center justify-between gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={handleClose}
-              disabled={loading}
-              className="rounded-xl text-gray-600"
-            >
-              Cancel
-            </Button>
-
-            <Button
-              type="submit"
-              disabled={loading}
-              className="bg-orange-700 hover:bg-orange-800 text-white rounded-xl font-bold flex items-center gap-1.5 shadow-md px-5"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Activating...</span>
-                </>
-              ) : (
-                <>
-                  <CheckCircle2 className="w-4 h-4" />
-                  <span>Activate plan</span>
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
+            </footer>
+        </div>
+    </dialog>;
 }
