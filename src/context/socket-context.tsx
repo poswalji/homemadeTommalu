@@ -7,6 +7,7 @@ import { ref, onValue, off, query, orderByChild, limitToLast, Query } from 'fire
 import { db } from '@/config/firebase.config';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/config/query.config';
+import { showOrderAlert } from '@/lib/order-alert';
 import { toast } from 'sonner';
 
 interface Notification {
@@ -156,13 +157,31 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
       // Object of notifications (multiple)
       notificationsToProcess = Object.entries(data).map(([key, value]: [string, any]) => ({
         key,
-        event: value.event,
-        data: value.data,
+        event: value.event || 'new_notification',
+        data: value.data || value,
         timestamp: value.timestamp
       }));
     }
 
     notificationsToProcess.forEach((notif) => {
+      // onValue sends the entire last page again after every write.
+      if (userRole === 'customer') {
+        const key = 'customer:' + userId + ':' + notif.key;
+        if (seenNotificationKeys.current.has(key)) return;
+        seenNotificationKeys.current.set(key, Date.now());
+        if (Number(notif.timestamp) < Date.now() - 120000) return;
+        const data = notif.data || notif;
+        const id = data.orderId || data.relatedId;
+        const eventType = notif.event === 'new_notification' ? data.type : notif.event;
+        if (id && /^order_/.test(eventType || '')) {
+          showOrderAlert(String(id), data.title || 'Order updated', data.message || 'View order details');
+          QueryClient.invalidateQueries({ queryKey: queryKeys.orders.all });
+          QueryClient.invalidateQueries({ queryKey: ['homemade-food'] });
+          return;
+        }
+        window.dispatchEvent(new Event('tommalu-notifications'));
+      }
+      if (!notif.data) return;
       const { event, data: notificationData } = notif;
 
       // Convert Firebase notification to app notification format
@@ -423,7 +442,7 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
       );
 
       // Request notification permission on mount
-      if ('Notification' in window && Notification.permission === 'default') {
+      if (userRole !== 'customer' && 'Notification' in window && Notification.permission === 'default') {
         Notification.requestPermission();
       }
 

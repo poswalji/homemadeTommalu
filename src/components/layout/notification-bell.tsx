@@ -1,279 +1,150 @@
 'use client';
 
-import React, { useState, useEffect, useRef } from 'react';
-import { Bell, CheckCheck, Trash2, ExternalLink, Sparkles, X, ChevronRight } from 'lucide-react';
-import { useSocket } from '@/context/socket-context';
-import { usePushNotifications } from '@/hooks/use-push-notifications';
-import { notificationsApi, Notification as ApiNotification } from '@/services/api/notifications.api';
-import { useRouter } from 'next/navigation';
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Bell, BellRing, CheckCheck, ChevronRight, CookingPot, PackageCheck, ShoppingBag, Truck, X, Trash2 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
+import { toast } from 'sonner';
+import { useAuth } from '@/providers/auth-provider';
+import { usePushNotifications } from '@/hooks/use-push-notifications';
+import { notificationsApi, type Notification as Notice } from '@/services/api/notifications.api';
+import { orderPath } from '@/lib/order-alert';
+
+function destination(n: Notice, admin: boolean) {
+  if (n.type.startsWith('order_') || n.relatedModel === 'Order') {
+    return admin ? '/admin/orders' : orderPath(n.metadata?.orderId || n.relatedId);
+  }
+  const url = n.metadata?.url;
+  return typeof url === 'string' && /^\/(?![\/\\])/.test(url) ? url : '';
+}
 
 export function NotificationBell() {
-  const [isOpen, setIsOpen] = useState(false);
-  const [dbNotifications, setDbNotifications] = useState<ApiNotification[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const router = useRouter();
-
-  const { notifications: socketNotifications, unreadCount: socketUnread, markAllAsRead: socketMarkAllRead } = useSocket();
-  const { permission, requestPermission, isRegistering } = usePushNotifications();
-
-  // Load persistent notifications from API
-  const fetchNotifications = async () => {
-    try {
-      setIsLoading(true);
-      const res = await notificationsApi.getNotifications({ limit: 30 });
-      if (res.success && res.data?.notifications) {
-        setDbNotifications(res.data.notifications);
-      }
-    } catch (err) {
-      // safe fallback if not logged in
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const { user } = useAuth();
+  const account = user?._id || user?.id;
+  const { permission, requestPermission, isRegistering, supported } = usePushNotifications();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [limit, setLimit] = useState(20);
+  const [failed, setFailed] = useState(false);
+  const client = useQueryClient();
+  const key = ['notifications', account];
+  const inbox = useQuery({
+    queryKey: [...key, limit], enabled: !!account,
+    queryFn: async () => (await notificationsApi.getNotifications({limit})).data,
+    refetchInterval: open ? 15000 : 60000,
+    refetchOnWindowFocus: true, retry: 1,
+  });
+  const unread = inbox.data?.unreadCount || 0;
+  const entries = inbox.data?.notifications || [];
 
   useEffect(() => {
-    fetchNotifications();
-  }, []);
-
-  // Sync when socket receives a new notification
-  useEffect(() => {
-    if (socketNotifications.length > 0) {
-      fetchNotifications();
-    }
-  }, [socketNotifications.length]);
-
-  // Close dropdown on outside click
-  useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsOpen(false);
-      }
-    };
-    if (isOpen) {
-      document.addEventListener('mousedown', handleClickOutside);
-    }
+    if (!account) return;
+    const refresh = () => { void client.invalidateQueries({queryKey:['notifications', account]}); };
+    window.addEventListener('tommalu-notifications', refresh);
+    window.addEventListener('focus', refresh);
+    const syncFailed = () => setFailed(true);
+    window.addEventListener('tommalu-push-failed', syncFailed);
     return () => {
-      document.removeEventListener('mousedown', handleClickOutside);
+      window.removeEventListener('tommalu-notifications', refresh);
+      window.removeEventListener('focus', refresh);
+      window.removeEventListener('tommalu-push-failed', syncFailed);
     };
-  }, [isOpen]);
+  }, [account, client]);
 
-  // Combine and deduplicate
-  const allNotifications = dbNotifications.length > 0 ? dbNotifications : (socketNotifications as any[]);
-  const unreadCount = allNotifications.filter(n => !n.read).length || socketUnread;
-
-  const handleMarkAllRead = async () => {
+  const close = () => dialog.current?.close();
+  async function update(action: 'read' | 'all' | 'clear', id?: string) {
+    if (action === 'clear' && !window.confirm('Delete all your notifications? Orders will stay in My Orders.')) return;
+    setBusy(true);
     try {
-      await notificationsApi.markAllAsRead();
-      socketMarkAllRead();
-      setDbNotifications(prev => prev.map(n => ({ ...n, read: true })));
-    } catch (err) {
-      console.warn('Error marking all as read:', err);
-    }
-  };
+      if (action === 'clear') await notificationsApi.deleteAll();
+      else if (action === 'all') await notificationsApi.markAllAsRead();
+      else if (id) await notificationsApi.markAsRead(id);
+      await client.invalidateQueries({queryKey:key});
+    } catch {
+      toast.error('Could not update notifications. Please try again.');
+    } finally { setBusy(false); }
+  }
 
-  const handleNotificationClick = async (notif: any) => {
-    try {
-      if (!notif.read && notif.id) {
-        await notificationsApi.markAsRead(notif.id);
-        setDbNotifications(prev =>
-          prev.map(n => (n.id === notif.id ? { ...n, read: true } : n))
-        );
-      }
-    } catch (e) {
-      // ignore
-    }
-    setIsOpen(false);
-
-    const targetUrl = notif.metadata?.url || notif.url || (notif.type === 'order_created' ? '/customer/orders' : '/homemade');
-    if (targetUrl) {
-      router.push(targetUrl);
-    }
-  };
-
-  const handleClearAll = async () => {
-    try {
-      await notificationsApi.deleteAll();
-      setDbNotifications([]);
-    } catch (e) {
-      console.warn('Clear all error:', e);
-    }
-  };
-
-  const getEmojiForType = (type: string, title: string = '') => {
-    const lower = (type + ' ' + title).toLowerCase();
-    if (lower.includes('hungry') || lower.includes('thali') || lower.includes('food') || lower.includes('meal')) return '🍛';
-    if (lower.includes('order_created') || lower.includes('placed') || lower.includes('confirmed')) return '🎉';
-    if (lower.includes('delivery') || lower.includes('way') || lower.includes('picked')) return '🛵';
-    if (lower.includes('discount') || lower.includes('offer') || lower.includes('promo')) return '🎁';
-    if (lower.includes('cancelled') || lower.includes('refund')) return '⚠️';
-    return '🔔';
-  };
-
-  const formatTime = (dateStr: string) => {
-    try {
-      return formatDistanceToNow(new Date(dateStr), { addSuffix: true });
-    } catch (e) {
-      return 'Recently';
-    }
-  };
-
+  const button = 'inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl px-3 text-sm font-bold disabled:opacity-50';
   return (
-    <div className='relative inline-block text-left' ref={dropdownRef}>
-      {/* Bell Trigger Button */}
-      <button
-        type='button'
-        onClick={() => {
-          setIsOpen(!isOpen);
-          if (!isOpen) fetchNotifications();
-        }}
-        className='relative p-2 rounded-xl text-stone-700 hover:text-orange-600 hover:bg-orange-50 border border-stone-200/80 transition-all duration-200 cursor-pointer shadow-2xs group flex items-center justify-center'
-        aria-label='View Notifications'
-        title='Notifications'>
-        <Bell className={`w-5 h-5 transition-transform group-hover:scale-110 ${unreadCount > 0 ? 'text-orange-600 animate-wiggle' : 'text-stone-600'}`} />
-        
-        {/* Unread count badge */}
-        {unreadCount > 0 && (
-          <span className='absolute -top-1 -right-1 bg-gradient-to-r from-orange-500 to-amber-500 text-white font-black text-[10px] min-w-[19px] h-[19px] px-1 rounded-full flex items-center justify-center shadow-xs ring-2 ring-white animate-in zoom-in-75'>
-            {unreadCount > 9 ? '9+' : unreadCount}
-          </span>
-        )}
+    <>
+      <button type="button" aria-label="View Notifications" aria-haspopup="dialog" aria-expanded={open}
+        onClick={() => { dialog.current?.showModal(); setOpen(true); if (account) void inbox.refetch(); }}
+        className="relative grid size-11 shrink-0 place-items-center rounded-xl border border-stone-200 bg-white text-stone-800 hover:bg-orange-50">
+        <Bell size={20} />
+        {unread > 0 && <span aria-live="polite" className="absolute -right-1 -top-1 min-w-5 rounded-full bg-orange-700 px-1 text-center text-xs font-bold leading-5 text-white ring-2 ring-white">{unread > 99 ? '99+' : unread}</span>}
       </button>
-
-      {/* Dropdown Menu (Swiggy / Zomato style) */}
-      {isOpen && (
-        <div className='absolute right-0 mt-2 w-[340px] sm:w-[390px] max-w-[95vw] bg-white rounded-2xl shadow-2xl border border-stone-200/90 z-50 overflow-hidden animate-in fade-in-50 zoom-in-95 duration-200'>
-          {/* Header */}
-          <div className='p-4 border-b border-stone-100 flex items-center justify-between bg-stone-50/80 backdrop-blur'>
-            <div className='flex items-center gap-2'>
-              <div className='w-8 h-8 rounded-xl bg-orange-100 text-orange-600 flex items-center justify-center font-bold'>
-                <Bell className='w-4 h-4' />
-              </div>
-              <div>
-                <h3 className='font-black text-stone-900 text-sm leading-tight'>Notifications</h3>
-                <p className='text-[11px] text-stone-500'>
-                  {unreadCount > 0 ? `${unreadCount} unread alert${unreadCount > 1 ? 's' : ''}` : 'All caught up!'}
-                </p>
-              </div>
+      <dialog ref={dialog} aria-labelledby="inbox-heading" onClose={() => setOpen(false)}
+        onClick={e => { if (e.target === e.currentTarget) close(); }}
+        className="fixed inset-0 m-0 ml-auto h-[100dvh] max-h-none w-full max-w-md overflow-y-auto overscroll-contain border-0 bg-white p-0 text-left text-stone-900 shadow-xl backdrop:bg-stone-950/40">
+        <div className="min-h-full pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          <div className="sticky top-0 z-10 border-b border-stone-100 bg-white px-4 pt-3">
+            <div className="flex items-center justify-between pb-2">
+              <h2 id="inbox-heading" className="text-xl font-bold">Notifications</h2>
+              <button type="button" aria-label="Close notifications" onClick={close} className="grid size-11 place-items-center rounded-full bg-stone-100"><X size={20}/></button>
             </div>
-
-            <div className='flex items-center gap-1.5'>
-              {unreadCount > 0 && (
-                <button
-                  type='button'
-                  onClick={handleMarkAllRead}
-                  className='text-[11px] font-bold text-orange-600 hover:text-orange-700 hover:bg-orange-100/60 px-2 py-1 rounded-lg transition-colors flex items-center gap-1 cursor-pointer'
-                  title='Mark all as read'>
-                  <CheckCheck className='w-3.5 h-3.5' /> Mark Read
-                </button>
-              )}
-              <button
-                type='button'
-                onClick={() => setIsOpen(false)}
-                className='text-stone-400 hover:text-stone-700 p-1 rounded-lg hover:bg-stone-200/50 transition-colors'>
-                <X className='w-4 h-4' />
-              </button>
-            </div>
+            {account && entries.length > 0 && <div className="flex items-center justify-between text-sm">
+              <span className="font-semibold text-stone-600">{unread ? unread + ' unread' : 'All caught up'}</span>
+              <button type="button" disabled={busy || !unread} onClick={() => update('all')} className={button+' text-orange-800'}><CheckCheck size={16}/> Mark all read</button>
+            </div>}
           </div>
-
-          {/* Push Permission Prompt if not enabled yet */}
-          {permission !== 'granted' && (
-            <div className='bg-gradient-to-r from-orange-500/10 via-amber-500/10 to-transparent p-3 border-b border-orange-100 flex items-center justify-between gap-3'>
-              <div className='flex items-center gap-2.5'>
-                <span className='text-lg'>🔔</span>
-                <div>
-                  <p className='text-xs font-black text-orange-950 leading-tight'>Turn on Push Alerts</p>
-                  <p className='text-[11px] text-orange-800/80'>Get live meal updates & ₹99 deals</p>
-                </div>
-              </div>
-              <button
-                type='button'
+          {!account ? <div className="p-5">
+            <h3 className="font-bold">Follow your order</h3>
+            <p className="my-3 text-sm text-stone-600">Sign in to see confirmations and delivery updates.</p>
+            <Link href="/login?returnUrl=%2Fcustomer%2Forders" onClick={close} className={button+' bg-orange-700 text-white'}>Sign in</Link>
+          </div> : <>
+            {(permission !== 'granted' || failed) && <div className="m-3 rounded-2xl bg-orange-50 p-4 text-sm">
+              <p className="flex items-center gap-2 font-bold text-orange-900"><BellRing size={17}/> Phone alerts</p>
+              <p className="mt-1 text-stone-700">{!supported || permission === null
+                ? 'Updates stay here. On iPhone, add Tommalu to your Home Screen and open it from there.'
+                : permission === 'denied' ? 'Allow notifications in your browser or phone settings, then reopen Tommalu.'
+                : failed ? 'Could not connect this device. Try again.' : 'Get order confirmations and delivery updates even when Tommalu is closed.'}</p>
+              {supported && permission !== null && permission !== 'denied' && <button type="button" disabled={isRegistering}
                 onClick={async () => {
-                  await requestPermission();
-                }}
-                disabled={isRegistering}
-                className='bg-orange-600 hover:bg-orange-700 text-white font-bold text-xs px-3 py-1.5 rounded-xl shadow-xs transition-all cursor-pointer whitespace-nowrap active:scale-95 disabled:opacity-50'>
-                {isRegistering ? 'Allowing...' : 'Enable'}
-              </button>
-            </div>
-          )}
-
-          {/* Notifications List */}
-          <div className='max-h-[380px] overflow-y-auto divide-y divide-stone-100/80 overscroll-contain'>
-            {isLoading && allNotifications.length === 0 ? (
-              <div className='p-8 text-center text-stone-400 text-xs'>
-                <div className='w-6 h-6 border-2 border-orange-500 border-t-transparent rounded-full animate-spin mx-auto mb-2' />
-                Loading alerts...
-              </div>
-            ) : allNotifications.length === 0 ? (
-              <div className='p-8 text-center'>
-                <div className='w-12 h-12 bg-orange-50 text-orange-500 rounded-2xl flex items-center justify-center mx-auto mb-3 shadow-2xs'>
-                  <Sparkles className='w-6 h-6' />
-                </div>
-                <h4 className='text-xs font-black text-stone-800'>No Notifications Yet</h4>
-                <p className='text-[11px] text-stone-500 mt-1 max-w-[220px] mx-auto'>
-                  We’ll notify you here when your meals are prepared or when special ₹99 offers go live!
-                </p>
-              </div>
-            ) : (
-              allNotifications.map((notif: any) => {
-                const isUnread = !notif.read;
-                const emoji = getEmojiForType(notif.type, notif.title);
-                return (
-                  <div
-                    key={notif._id || notif.id}
-                    onClick={() => handleNotificationClick(notif)}
-                    className={`p-3.5 flex items-start gap-3 transition-all cursor-pointer group hover:bg-orange-50/60 ${
-                      isUnread ? 'bg-orange-50/30' : 'bg-white'
-                    }`}>
-                    {/* Emoji Avatar */}
-                    <div className='w-10 h-10 rounded-2xl bg-stone-100 group-hover:bg-orange-100 flex items-center justify-center text-lg shrink-0 transition-colors shadow-2xs'>
-                      {emoji}
-                    </div>
-
-                    {/* Content */}
-                    <div className='flex-1 min-w-0'>
-                      <div className='flex items-center justify-between gap-1'>
-                        <h5 className={`text-xs font-black leading-snug line-clamp-1 ${isUnread ? 'text-stone-950 font-black' : 'text-stone-700'}`}>
-                          {notif.title}
-                        </h5>
-                        {isUnread && (
-                          <span className='w-2 h-2 rounded-full bg-orange-500 shrink-0 ring-2 ring-orange-200' />
-                        )}
-                      </div>
-                      <p className='text-xs text-stone-600 mt-0.5 line-clamp-2 leading-relaxed'>
-                        {notif.message}
-                      </p>
-                      <div className='flex items-center justify-between mt-2 pt-1 text-[10px] text-stone-400 font-semibold'>
-                        <span>{formatTime(notif.createdAt)}</span>
-                        <span className='text-orange-600 flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition-opacity font-bold'>
-                          Open <ChevronRight className='w-3 h-3' />
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-
-          {/* Footer */}
-          {allNotifications.length > 0 && (
-            <div className='p-2.5 bg-stone-50 border-t border-stone-100 flex items-center justify-between text-xs px-3'>
-              <span className='text-[11px] text-stone-500 font-medium'>
-                {allNotifications.length} notification{allNotifications.length > 1 ? 's' : ''}
-              </span>
-              <button
-                type='button'
-                onClick={handleClearAll}
-                className='text-stone-400 hover:text-red-600 text-[11px] font-bold transition-colors flex items-center gap-1 cursor-pointer py-1 px-2 rounded-lg hover:bg-stone-200/50'>
-                <Trash2 className='w-3 h-3' /> Clear all
-              </button>
-            </div>
-          )}
+                  const token = await requestPermission();
+                  setFailed(!token);
+                  if (token) toast.success('Order alerts enabled');
+                }} className={button+' mt-2 bg-orange-700 text-white'}>{isRegistering ? 'Connecting…' : failed ? 'Retry' : 'Enable alerts'}</button>}
+            </div>}
+            {inbox.isError && <button className={button+' m-3 text-red-700'} onClick={() => inbox.refetch()}>Could not load alerts · Retry</button>}
+            {inbox.isLoading ? <p role="status" className="p-5">Loading updates…</p> : !entries.length && !inbox.isError ?
+              <div className="px-6 py-10 text-center">
+                <ShoppingBag className="mx-auto mb-3 text-orange-700"/>
+                <h3 className="font-bold">No updates yet</h3>
+                <p className="mt-2 text-sm text-stone-600">Your order confirmation and delivery progress will appear here.</p>
+                <Link href="/customer/orders" onClick={close} className={button+' mt-3 bg-orange-50 text-orange-900'}>My Orders</Link>
+              </div> : entries.map(n => {
+                const href = destination(n, user?.role === 'admin');
+                const order = n.type.startsWith('order_') || n.relatedModel === 'Order';
+                const stage = String(n.metadata?.status || n.title).toLowerCase();
+                const Icon = /delivered|confirmed/.test(stage) ? PackageCheck : /delivery|picked/.test(stage) ? Truck : /prepar/.test(stage) ? CookingPot : order ? ShoppingBag : Bell;
+                const date = new Date(n.createdAt);
+                const contents = <>
+                  <span className={'grid size-10 shrink-0 place-items-center rounded-2xl '+(n.read ? 'bg-stone-100 text-stone-600' : 'bg-orange-100 text-orange-800')}><Icon size={20}/></span>
+                  <span className="min-w-0 flex-1 break-words">
+                    <span className="block text-sm font-bold">{n.title}</span>
+                    <span className="mt-1 block text-sm leading-5 text-stone-700">{n.message}</span>
+                    <span className="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs text-stone-500">
+                      {Number.isFinite(+date) && <time dateTime={date.toISOString()}>{formatDistanceToNow(date,{addSuffix:true})}</time>}
+                      {href && <span className="inline-flex items-center font-bold text-orange-800">{order ? 'View order' : 'View'}<ChevronRight size={14}/></span>}
+                    </span>
+                  </span>
+                  {!n.read && <span aria-label="Unread" className="mt-1.5 size-2 shrink-0 rounded-full bg-orange-600"/>}
+                </>;
+                const style = 'flex w-full gap-3 border-b border-stone-100 px-4 py-4 text-left hover:bg-stone-50 '+(n.read ? 'bg-white' : 'bg-orange-50/60');
+                const mark = () => { if (!n.read) void update('read', n.id); };
+                return href ? <Link prefetch={false} className={style} key={n.id} href={href} onClick={() => {mark(); close();}}>{contents}</Link>
+                  : <button type="button" className={style} key={n.id} onClick={mark}>{contents}</button>;
+              })}
+            {entries.length > 0 && <div className="flex flex-wrap justify-between p-3">
+              {entries.length < (inbox.data?.total || 0) && <button className={button+' text-orange-800'} onClick={() => setLimit(limit+20)}>Show more</button>}
+              <button disabled={busy} type="button" onClick={() => update('clear')} className={button+' ml-auto text-stone-500'}><Trash2 size={15}/> Clear all</button>
+            </div>}
+          </>}
         </div>
-      )}
-    </div>
+      </dialog>
+    </>
   );
 }
