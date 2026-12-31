@@ -1,7 +1,10 @@
 'use client';
+import { toast } from "sonner";
+import { handleApiError } from "@/lib/axios";
+import { Heading, frame, panel, Find, Choose, Feedback, filters, Pill, action, secondary, Sheet } from '@/components/admin/toolkit';
 import {useState,useRef,useEffect} from 'react';
-import {X, Pencil, Trash2, RefreshCw} from 'lucide-react';
-import {inventoryApi,type InventoryCategory,type InventoryItemData} from '@/services/api/inventory.api';
+import {X, Pencil, Trash2, Boxes} from 'lucide-react';
+import {inventoryApi,type InventoryOverviewStats,type InventoryCategory,type InventoryItemData} from '@/services/api/inventory.api';
 import {Button} from '@/components/ui/button';
 export default function AdminInventoryPage() {
   const [loading, setLoading] = useState(true);
@@ -11,10 +14,10 @@ export default function AdminInventoryPage() {
 
   // Inventory items & stats state
   const [items, setItems] = useState<InventoryItemData[]>([]);
-  const [stats, setStats] = useState<any>(null);
+  const [stats, setStats] = useState<InventoryOverviewStats | null>(null);
   const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
-  const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [stock, setStock] = useState('all');
   // Modals state
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<InventoryItemData | null>(null);
@@ -35,7 +38,6 @@ export default function AdminInventoryPage() {
     costPerUnit: 0,
     notes: '',
   });
-
 
   const version=useRef(0);
   async function fetchOverview(refresh=false){
@@ -90,7 +92,7 @@ export default function AdminInventoryPage() {
   const handleSaveItem = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.name.trim() || !formData.unit) {
-      alert('Please enter item name and unit');
+      toast.error('Please enter item name and unit');
       return;
     }
 
@@ -105,8 +107,8 @@ export default function AdminInventoryPage() {
       }
       setIsAddModalOpen(false);
       fetchOverview(true);
-    } catch (err: any) {
-      alert(err?.response?.data?.error?.message || err?.response?.data?.message || 'Error saving inventory item');
+    } catch (err: unknown) {
+      toast.error(handleApiError(err) || 'Error saving inventory item');
     } finally {
       setActionLoading(false);
     }
@@ -123,7 +125,7 @@ export default function AdminInventoryPage() {
   const handleSaveAdjustment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!adjustingItem || !adjustQty || Number(adjustQty) <= 0) {
-      alert('Please enter a valid quantity greater than 0');
+      toast.error('Please enter a valid quantity greater than 0');
       return;
     }
 
@@ -139,8 +141,8 @@ export default function AdminInventoryPage() {
       showToast(`Stock updated for ${adjustingItem.name}`);
       setAdjustingItem(null);
       fetchOverview(true);
-    } catch (err: any) {
-      alert(err?.response?.data?.error?.message || err?.response?.data?.message || 'Failed to adjust stock');
+    } catch (err: unknown) {
+      toast.error(handleApiError(err) || 'Failed to adjust stock');
     } finally {
       setActionLoading(false);
     }
@@ -155,64 +157,76 @@ export default function AdminInventoryPage() {
       await inventoryApi.deleteItem(item._id);
       showToast(`Removed "${item.name}"`);
       fetchOverview(true);
-    } catch (err: any) {
-      alert(err?.response?.data?.error?.message || err?.response?.data?.message || 'Failed to delete item');
+    } catch (err: unknown) {
+      toast.error(handleApiError(err) || 'Failed to delete item');
     }
   };
 
-
   const filtered=items.filter(i=>(categoryFilter==='all'||i.category===categoryFilter)&&
-    (!lowStockOnly||i.currentStock<=i.minThreshold)&&i.name.toLowerCase().includes(searchQuery.trim().toLowerCase()));
-  return <div className="mx-auto max-w-5xl p-3 sm:p-6 space-y-4 text-stone-900">
-    <header className="flex items-center justify-between gap-2 flex-wrap">
-      <h1 className="text-2xl font-bold tracking-tight">Kitchen stock</h1>
-      <div className="flex gap-2">
-        <button aria-label="Refresh stock" className="rounded-xl bg-white p-3 border" disabled={refreshing} onClick={()=>fetchOverview(true)}><RefreshCw size={18} className={refreshing?'animate-spin':''}/></button>
-        <button className="bg-orange-700 rounded-xl px-4 text-white font-semibold" onClick={()=>handleOpenAddModal()}>+ Add item</button>
-      </div>
-    </header>
-    {successMessage&&<p role="status" className="text-emerald-800">{successMessage}</p>}
-    {error&&<p role="alert" className="text-red-700">{error}</p>}
-    <div className="rounded-2xl bg-stone-900 text-white p-4 grid grid-cols-3 gap-2">
-      {[['Items',stats?.totalItemsCount],['Low or out',stats?.lowStockCount],['Out of stock',stats?.outOfStockCount]].map(([name,count])=>
-        <div key={name}><p className="text-xs text-stone-300">{name}</p><strong className="text-2xl">{count??'—'}</strong></div>)}
+    (stock === 'all' || (stock === 'out' ? i.currentStock === 0 : i.currentStock <= i.minThreshold))&&i.name.toLowerCase().includes(searchQuery.trim().toLowerCase()));
+
+  const categories = Object.fromEntries(Array.from(new Set(items.map(i => i.category))).map(c =>
+    [c, c.replace(/_/g, " ").replace(/^./, first => first.toUpperCase())]));
+  return <div className={frame}>
+    <Heading title="Kitchen stock" icon={Boxes} refresh={() => fetchOverview(true)} busy={refreshing || loading}
+      add="Add item" onAdd={() => handleOpenAddModal()} />
+    {successMessage && <p role="status" className="rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900">{successMessage}</p>}
+    <div className="grid grid-cols-3 gap-2">
+      {[
+        { key: "all", label: "All items", count: stats?.totalItemsCount },
+        { key: "low", label: "Low or out", count: stats?.lowStockCount },
+        { key: "out", label: "Out of stock", count: stats?.outOfStockCount },
+      ].map(({key, label, count}) => (
+        <button key={key} aria-pressed={stock === key} onClick={() => setStock(key)}
+          className="rounded-2xl border border-stone-200 bg-white p-2.5 text-left text-xs font-medium text-stone-600 aria-pressed:border-orange-600 aria-pressed:bg-orange-50 aria-pressed:text-orange-950 sm:px-4 sm:text-sm">
+          {label}<strong className="mt-1 block text-xl text-stone-900">{count ?? "—"}</strong>
+        </button>
+      ))}
     </div>
-    <div className="flex flex-wrap gap-2 items-center">
-      <input aria-label="Search stock" placeholder="Search ingredients or supplies" className="w-full sm:w-auto flex-auto rounded-xl border px-3 py-3" value={searchQuery} onChange={e=>setSearchQuery(e.target.value)}/>
-      <select aria-label="Category" className="rounded-xl border bg-white p-3 text-sm capitalize" value={categoryFilter} onChange={e=>setCategoryFilter(e.target.value)}>
-        <option value="all">All categories</option>
-        {Array.from(new Set(items.map(i=>i.category))).map(c=><option key={c} value={c}>{c.replace(/_/g,' ')}</option>)}
-      </select>
-      <label className="flex gap-2 p-2 items-center text-sm"><input type="checkbox" checked={lowStockOnly} onChange={e=>setLowStockOnly(e.target.checked)}/>Low stock only</label>
+    <div className={filters}>
+      <Find label="Search stock" value={searchQuery} onChange={setSearchQuery} />
+      <Choose label="Category" options={{all: "All categories", ...categories}} value={categoryFilter} onChange={setCategoryFilter} />
     </div>
-    {loading?<p>Loading stock…</p>:!error&&!filtered.length?<p>{items.length?'No matching items.':'Add your first item to track stock.'}</p>:null}
-    <div className="grid md:grid-cols-2 gap-3 items-start">
-      {filtered.map(item=><article key={item._id} className="rounded-2xl border bg-white p-4 space-y-3 min-w-0">
-        <div className="flex justify-between items-center gap-1">
-          <div className="min-w-0 flex-1"><p className="capitalize text-xs text-stone-500">{item.category.replace(/_/g,' ')}</p><h2 className="font-bold break-words">{item.name}</h2></div>
-          <button aria-label={'Edit '+item.name} className="p-3" onClick={()=>handleOpenAddModal(item)}><Pencil size={17}/></button>
-          <button aria-label={'Remove '+item.name} className="p-3 text-red-700" onClick={()=>handleDeleteItem(item)}><Trash2 size={17}/></button>
+    <Feedback loading={loading} error={error} retry={() => fetchOverview(true)}
+      empty={!filtered.length ? (items.length ? "No matching items." : "Add your first item to track stock.") : undefined} />
+    <div className="grid items-start gap-3 lg:grid-cols-2">
+      {!error && filtered.map(item => <article key={item._id} className={panel + " space-y-3"}>
+        <div className="flex items-start gap-1">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs capitalize text-stone-500">{categories[item.category]}</p>
+            <h2 className="text-lg font-bold">{item.name}</h2>
+          </div>
+          <button aria-label={"Edit " + item.name} className="grid size-11 place-items-center rounded-xl hover:bg-stone-100" onClick={() => handleOpenAddModal(item)}><Pencil size={17}/></button>
+          <button aria-label={"Remove " + item.name} className="grid size-11 place-items-center rounded-xl text-red-700 hover:bg-red-50" onClick={() => handleDeleteItem(item)}><Trash2 size={17}/></button>
         </div>
-        <p className="text-sm"><strong className={item.currentStock<=item.minThreshold?'text-red-700':'text-emerald-800'}>{item.currentStock} {item.unit} {item.currentStock===0?'· Out':item.currentStock<=item.minThreshold?'· Low':''}</strong> · Minimum {item.minThreshold} · ₹{item.costPerUnit||0}/{item.unit}</p>
-        <div className="grid grid-cols-2 gap-2 text-sm font-semibold">
-          <button className="rounded-xl bg-orange-50 text-orange-800 py-3" onClick={()=>handleOpenAdjustModal(item,'restock')}>+ Restock</button>
-          <button className="rounded-xl border py-3 disabled:opacity-40" disabled={!item.currentStock} onClick={()=>handleOpenAdjustModal(item,'usage')}>Record usage</button>
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <strong className="text-xl">{item.currentStock} {item.unit}</strong>
+            {item.currentStock === 0 ? <Pill tone="red">Out of stock</Pill> : item.currentStock <= item.minThreshold ? <Pill tone="amber">Low stock</Pill> : <Pill tone="green">In stock</Pill>}
+          </div>
+          <p className="mt-1 text-sm text-stone-600">Minimum {item.minThreshold} {item.unit} · ₹{item.costPerUnit || 0}/{item.unit}</p>
         </div>
-        {!!item.recentLogs?.length&&<details className="text-sm"><summary className="cursor-pointer text-stone-600">Recent changes</summary>
-          {item.recentLogs.map((log,i)=><p key={log._id||i} className="py-2 border-t break-words">{new Date(log.createdAt).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} · {log.type} · {log.previousStock} → {log.newStock} {item.unit} {log.note}</p>)}</details>}
+        <div className="grid grid-cols-2 gap-2">
+          <button className={secondary} onClick={() => handleOpenAdjustModal(item,"restock")}>+ Restock</button>
+          <button className={action} disabled={!item.currentStock} onClick={() => handleOpenAdjustModal(item,"usage")}>Record usage</button>
+        </div>
+        {!!item.recentLogs?.length && <details className="text-sm">
+          <summary className="cursor-pointer py-2 text-stone-600">Recent changes</summary>
+          {item.recentLogs.map((log,i) => <p key={log._id || i} className="border-t py-2">{new Date(log.createdAt).toLocaleDateString("en-IN",{timeZone:"Asia/Kolkata"})} · {log.type} · {log.previousStock} → {log.newStock} {item.unit} {log.note}</p>)}
+        </details>}
       </article>)}
     </div>
-      {/* 5. ADD / EDIT ITEM MODAL */}
+
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white max-h-[90dvh] overflow-y-auto rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-gray-100 space-y-5 animate-in fade-in">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+        <Sheet title="Stock item" close={() => setIsAddModalOpen(false)}>
+          <div className="p-4 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between border-b border-gray-100 pb-3">
               <h3 className="text-lg font-bold text-gray-900">
-                {editingItem ? 'Edit Inventory Item' : 'Add New Inventory Item'}
+                {editingItem ? 'Edit stock item' : 'Add stock item'}
               </h3>
               <button
-                onClick={() => setIsAddModalOpen(false)}
-                className="p-1 rounded-lg text-gray-400 hover:text-gray-600"
+                aria-label="Close" onClick={() => setIsAddModalOpen(false)}
+                className="grid size-11 place-items-center rounded-lg text-stone-600 hover:text-gray-600"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -220,7 +234,7 @@ export default function AdminInventoryPage() {
 
             <form onSubmit={handleSaveItem} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                <label htmlFor="stock-name" className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
                   Item Name *
                 </label>
                 <input
@@ -228,24 +242,24 @@ export default function AdminInventoryPage() {
                   required
                   placeholder="e.g. 3-Compartment Meal Trays, Basmati Rice"
                   className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  value={formData.name}
+                  id="stock-name" value={formData.name}
                   onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                  <label htmlFor="stock-category" className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
                     Category *
                   </label>
                   <select
                     className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white"
-                    value={formData.category}
+                    id="stock-category" value={formData.category}
                     onChange={(e) => setFormData({ ...formData, category: e.target.value as InventoryCategory })}
                   >
-                    <option value="packaging">Packaging Supplies</option>
-                    <option value="tiffin_boxes">Tiffin Boxes & Dabbas</option>
-                    <option value="raw_grocery">Raw Grocery & Grains</option>
+                    <option value="packaging">Packaging</option>
+                    <option value="tiffin_boxes">Tiffin boxes</option>
+                    <option value="raw_grocery">Grocery & grains</option>
                     <option value="spices_oil">Spices & Cooking Oil</option>
                     <option value="dairy_perishables">Dairy & Perishables</option>
                     <option value="cleaning_other">Cleaning & Other</option>
@@ -253,12 +267,12 @@ export default function AdminInventoryPage() {
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                  <label htmlFor="stock-unit" className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
                     Measurement Unit *
                   </label>
                   <select
                     className="w-full px-3 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 bg-white"
-                    disabled={!!editingItem} value={formData.unit}
+                    disabled={!!editingItem} id="stock-unit" value={formData.unit}
                     onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
                   >
                     <option value="pieces">pieces</option>
@@ -274,9 +288,9 @@ export default function AdminInventoryPage() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 min-[380px]:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                  <label htmlFor="stock-currentStock" className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
                     Current Stock
                   </label>
                   <input
@@ -284,13 +298,13 @@ export default function AdminInventoryPage() {
                     min="0" step="any"
                     placeholder="0"
                     className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    disabled={!!editingItem} value={formData.currentStock}
+                    disabled={!!editingItem} id="stock-currentStock" value={formData.currentStock}
                     onChange={(e) => setFormData({ ...formData, currentStock: Number(e.target.value) })}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                  <label htmlFor="stock-minThreshold" className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
                     Low Alert (Min)
                   </label>
                   <input
@@ -298,13 +312,13 @@ export default function AdminInventoryPage() {
                     min="0" step="any"
                     placeholder="10"
                     className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    value={formData.minThreshold}
+                    id="stock-minThreshold" value={formData.minThreshold}
                     onChange={(e) => setFormData({ ...formData, minThreshold: Number(e.target.value) })}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                  <label htmlFor="stock-cost" className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
                     Cost/Unit (₹)
                   </label>
                   <input
@@ -313,26 +327,26 @@ export default function AdminInventoryPage() {
                     
                     placeholder="0"
                     className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    value={formData.costPerUnit}
+                    id="stock-cost" value={formData.costPerUnit}
                     onChange={(e) => setFormData({ ...formData, costPerUnit: Number(e.target.value) })}
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                <label htmlFor="stock-notes" className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
                   Notes / Supplier Details
                 </label>
                 <textarea
                   rows={2}
                   placeholder="Optional notes or supplier contact..."
                   className="w-full px-3.5 py-2 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  value={formData.notes}
+                  id="stock-notes" value={formData.notes}
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-3 border-t border-gray-100">
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-3 border-t border-gray-100">
                 <Button
                   type="button"
                   variant="outline"
@@ -343,32 +357,32 @@ export default function AdminInventoryPage() {
                 <Button
                   type="submit"
                   disabled={actionLoading}
-                  className="bg-[lab(66%_50.34_52.19)] hover:bg-[lab(60%_50.34_52.19)] text-white"
+                  className="bg-orange-700 hover:bg-orange-800 text-white"
                 >
-                  {actionLoading ? 'Saving...' : editingItem ? 'Update Item' : 'Add to Inventory'}
+                  {actionLoading ? 'Saving...' : editingItem ? 'Update Item' : 'Add item'}
                 </Button>
               </div>
             </form>
           </div>
-        </div>
+        </Sheet>
       )}
 
       {/* 6. QUICK ADJUST STOCK MODAL */}
       {adjustingItem && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white max-h-[90dvh] overflow-y-auto rounded-3xl max-w-md w-full p-6 shadow-2xl border border-gray-100 space-y-4 animate-in fade-in">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+        <Sheet title="Adjust stock" close={() => setAdjustingItem(null)}>
+          <div className="p-4 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between border-b border-gray-100 pb-3">
               <div>
                 <h3 className="text-base font-bold text-gray-900">
-                  {adjustType === 'restock' ? '📦 Restock Inventory' : '📉 Record Kitchen Usage'}
+                  {adjustType === 'restock' ? 'Restock' : 'Record usage'}
                 </h3>
                 <p className="text-xs text-gray-500">
                   Item: <span className="font-semibold text-gray-800">{adjustingItem.name}</span> (Current: {adjustingItem.currentStock} {adjustingItem.unit})
                 </p>
               </div>
               <button
-                onClick={() => setAdjustingItem(null)}
-                className="p-1 rounded-lg text-gray-400 hover:text-gray-600"
+                aria-label="Close" onClick={() => setAdjustingItem(null)}
+                className="grid size-11 place-items-center rounded-lg text-stone-600 hover:text-gray-600"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -406,7 +420,7 @@ export default function AdminInventoryPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                <label htmlFor="stock-qty" className="block text-sm font-semibold">
                   Quantity ({adjustingItem.unit}) *
                 </label>
                 <input
@@ -415,14 +429,14 @@ export default function AdminInventoryPage() {
                   required
                   placeholder={`Enter quantity in ${adjustingItem.unit}`}
                   className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-500 font-mono font-bold"
-                  value={adjustQty}
+                  id="stock-qty" value={adjustQty}
                   onChange={(e) => setAdjustQty(e.target.value ? Number(e.target.value) : '')}
                 />
               </div>
 
               {adjustType === 'restock' && (
                 <div>
-                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                  <label htmlFor="stock-amount" className="block text-sm font-semibold">
                     Total Purchase Cost (₹, Optional)
                   </label>
                   <input
@@ -430,26 +444,26 @@ export default function AdminInventoryPage() {
                     min="0" step="any"
                     placeholder="Total amount paid to supplier"
                     className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
-                    value={adjustCost}
+                    id="stock-amount" value={adjustCost}
                     onChange={(e) => setAdjustCost(e.target.value ? Number(e.target.value) : '')}
                   />
                 </div>
               )}
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                <label htmlFor="stock-note" className="block text-sm font-semibold">
                   Note / Reason
                 </label>
                 <input
                   type="text"
                   placeholder={adjustType === 'restock' ? 'e.g. Bought from local wholesaler' : 'e.g. Evening shift packaging'}
                   className="w-full px-3.5 py-2.5 border border-gray-300 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-orange-500"
-                  value={adjustNote}
+                  id="stock-note" value={adjustNote}
                   onChange={(e) => setAdjustNote(e.target.value)}
                 />
               </div>
 
-              <div className="flex items-center justify-end gap-2 pt-2 border-t border-gray-100">
+              <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-gray-100">
                 <Button
                   type="button"
                   variant="outline"
@@ -466,12 +480,12 @@ export default function AdminInventoryPage() {
                       : 'bg-orange-600 hover:bg-orange-700 text-white'
                   }
                 >
-                  {actionLoading ? 'Saving...' : adjustType === 'restock' ? 'Confirm Restock' : 'Deduct Usage'}
+                  {actionLoading ? 'Saving...' : adjustType === 'restock' ? 'Save restock' : 'Save usage'}
                 </Button>
               </div>
             </form>
           </div>
-        </div>
+        </Sheet>
       )}
     </div>
   ;

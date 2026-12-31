@@ -1,21 +1,20 @@
 "use client";
 
+import { handleApiError } from "@/lib/axios";
+import { Heading, frame, panel, Find, Choose, Feedback, filters, Pill, action, secondary, Pager } from '@/components/admin/toolkit';
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { format } from "date-fns";
-import { 
-    Plus, Tag, Trash2, Power, PowerOff, Loader2, Search, 
-    Percent, Hash, Pencil, Calendar, AlertCircle, FileText
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
+
+import { Plus, Tag, Trash2, Ticket, Loader2, Copy, Percent, Hash, Pencil } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+
+import { Badge } from '@/components/ui/badge';
+
 import { toast } from "sonner";
 import { promotionsApi, CreatePromotionData, Promotion } from "@/services/api/promotions.api";
 
@@ -68,9 +67,19 @@ export function PromotionsManager() {
         isActive: true
     });
 
-    const { data, isLoading } = useQuery({
-        queryKey: ['admin-promotions'],
-        queryFn: () => promotionsApi.getAllPromotions()
+    const [status, setStatus] = useState("all");
+    const [page, setPage] = useState(1);
+    const { data, isLoading, isFetching, error, refetch } = useQuery({
+        queryKey: ['admin-promotions', 'catalog'],
+        queryFn: async () => {
+            const first = await promotionsApi.getAllPromotions({ page: 1, limit: 100 });
+            const rows = [...first.data];
+            for (let n = 2; n <= first.pagination?.totalPages; n++) {
+                const next = await promotionsApi.getAllPromotions({ page: n, limit: 100 });
+                rows.push(...next.data);
+            }
+            return rows;
+        }
     });
 
     // Create Mutation
@@ -93,24 +102,24 @@ export function PromotionsManager() {
                 validUntil: new Date(new Date().setMonth(new Date().getMonth() + 1)).toISOString().split('T')[0]
             });
         },
-        onError: (err: any) => {
-            const errorMsg = err.response?.data?.error?.message || err.response?.data?.message || "Failed to create coupon";
+        onError: (err: unknown) => {
+            const errorMsg = handleApiError(err) || "Failed to create coupon";
             toast.error(errorMsg);
         }
     });
 
     // Edit Mutation
     const updateMutation = useMutation({
-        mutationFn: ({ id, data }: { id: string; data: Partial<CreatePromotionData> }) => 
-            promotionsApi.updatePromotion(id, data),
+        mutationFn: ({ id, data: changes }: { id: string; data: Partial<CreatePromotionData> }) => 
+            promotionsApi.updatePromotion(id, changes),
         onSuccess: () => {
             toast.success("Coupon updated successfully!");
             queryClient.invalidateQueries({ queryKey: ['admin-promotions'] });
             setIsEditOpen(false);
             setEditingPromo(null);
         },
-        onError: (err: any) => {
-            const errorMsg = err.response?.data?.error?.message || err.response?.data?.message || "Failed to update coupon";
+        onError: (err: unknown) => {
+            const errorMsg = handleApiError(err) || "Failed to update coupon";
             toast.error(errorMsg);
         }
     });
@@ -122,8 +131,8 @@ export function PromotionsManager() {
             toast.success("Status updated");
             queryClient.invalidateQueries({ queryKey: ['admin-promotions'] });
         },
-        onError: (err: any) => {
-            const errorMsg = err.response?.data?.error?.message || err.response?.data?.message || "Failed to update status";
+        onError: (err: unknown) => {
+            const errorMsg = handleApiError(err) || "Failed to update status";
             toast.error(errorMsg);
         }
     });
@@ -135,8 +144,8 @@ export function PromotionsManager() {
             toast.success("Coupon deleted");
             queryClient.invalidateQueries({ queryKey: ['admin-promotions'] });
         },
-        onError: (err: any) => {
-            const errorMsg = err.response?.data?.error?.message || err.response?.data?.message || "Failed to delete coupon";
+        onError: (err: unknown) => {
+            const errorMsg = handleApiError(err) || "Failed to delete coupon";
             toast.error(errorMsg);
         }
     });
@@ -210,198 +219,78 @@ export function PromotionsManager() {
         });
     };
 
-    const promotions = data?.data || [];
-    const filteredPromotions = promotions.filter(p => 
-        p.code.toLowerCase().includes(searchTerm.toLowerCase()) || 
-        p.name.toLowerCase().includes(searchTerm.toLowerCase())
-    );
+    const now = new Date();
+    const stateOf = (promo: Promotion) => {
+        if (new Date(promo.validUntil) < now) return "expired";
+        if (!promo.isActive) return "disabled";
+        if (promo.maxUses && promo.usedCount >= promo.maxUses) return "exhausted";
+        if (promo.validFrom && new Date(promo.validFrom) > now) return "scheduled";
+        return "active";
+    };
+    const matches = (data ?? []).filter(promo =>
+        (status === "all" || stateOf(promo) === status) &&
+        [promo.name, promo.code].some(text => text?.toLowerCase().includes(searchTerm.trim().toLowerCase())));
+    const pages = Math.ceil(matches.length / 20);
+    const current = Math.max(1, Math.min(page, pages));
+    const busy = toggleMutation.isPending || deleteMutation.isPending;
 
     return (
-        <div className="space-y-6">
-            {/* Header */}
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-                <div>
-                    <h2 className="text-2xl font-bold tracking-tight text-stone-900">Offers & Coupons</h2>
-                    <p className="text-stone-500 text-sm">Create, edit, and manage discount codes for your customers.</p>
-                </div>
-                <Button 
-                    onClick={() => setIsCreateOpen(true)} 
-                    className="bg-orange-600 hover:bg-orange-700 text-white font-semibold shadow-sm cursor-pointer"
-                >
-                    <Plus className="w-4 h-4 mr-2" /> Create Coupon
-                </Button>
+        <div className={frame}>
+            <Heading title="Coupons" icon={Ticket} count={data && matches.length} refresh={() => refetch()}
+                busy={isFetching} add="Create" onAdd={() => setIsCreateOpen(true)} />
+            <div className={filters}>
+                <Find label="Coupon code or name" value={searchTerm} onChange={value => { setSearchTerm(value); setPage(1); }} />
+                <Choose label="Coupon status" value={status} onChange={value => { setStatus(value); setPage(1); }}
+                    options={{all:"All statuses", active:"Active", disabled:"Disabled", expired:"Expired", scheduled:"Scheduled", exhausted:"Limit reached"}} />
             </div>
-
-            <Card className="border-stone-200 shadow-xs">
-                <CardHeader className="pb-3">
-                    <div className="flex items-center gap-2">
-                        <Search className="w-4 h-4 text-stone-400" />
-                        <Input 
-                            placeholder="Search by code or campaign name..." 
-                            value={searchTerm}
-                            onChange={(e) => setSearchTerm(e.target.value)}
-                            className="max-w-sm h-9 border-stone-200"
-                        />
-                    </div>
-                </CardHeader>
-                <CardContent>
-                    {isLoading ? (
-                        <div className="py-12 flex flex-col items-center justify-center gap-2 text-stone-400">
-                            <Loader2 className="w-8 h-8 animate-spin text-orange-600" />
-                            <span className="text-xs">Loading coupons...</span>
+            <Feedback loading={isLoading} error={error} retry={() => refetch()} empty={!matches.length ? "No coupons in this view." : undefined} />
+            {!error && <div className="grid items-start gap-3 lg:grid-cols-2">
+                {matches.slice((current - 1) * 20, current * 20).map(promo => {
+                    const id = promo._id || promo.id;
+                    const state = stateOf(promo);
+                    const expiry = new Date(promo.validUntil);
+                    return <article key={id} className={panel}>
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                            <button className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-xl border border-dashed border-orange-300 bg-orange-50 px-3 font-mono font-bold text-orange-900"
+                                aria-label={"Copy " + promo.code} onClick={async () => {
+                                    try { await navigator.clipboard.writeText(promo.code); toast.success("Code copied"); }
+                                    catch { toast.error("Couldn’t copy the code."); }
+                                }}>{promo.code}<Copy size={15} className="shrink-0" /></button>
+                            <Pill tone={state === "active" ? "green" : state === "expired" ? "red" : state === "disabled" ? "grey" : "amber"}>
+                                {state === "exhausted" ? "Limit reached" : state}
+                            </Pill>
                         </div>
-                    ) : (
-                        <div className="rounded-xl border border-stone-200 overflow-hidden">
-                            <Table>
-                                <TableHeader className="bg-stone-50/70">
-                                    <TableRow>
-                                        <TableHead className="font-bold text-stone-700">Code & Name</TableHead>
-                                        <TableHead className="font-bold text-stone-700">Discount</TableHead>
-                                        <TableHead className="font-bold text-stone-700">Min. Order</TableHead>
-                                        <TableHead className="font-bold text-stone-700">Usage Limit</TableHead>
-                                        <TableHead className="font-bold text-stone-700">Validity</TableHead>
-                                        <TableHead className="font-bold text-stone-700">Status</TableHead>
-                                        <TableHead className="text-right font-bold text-stone-700">Actions</TableHead>
-                                    </TableRow>
-                                </TableHeader>
-                                <TableBody>
-                                    {filteredPromotions.length === 0 ? (
-                                        <TableRow>
-                                            <TableCell colSpan={7} className="text-center py-10 text-stone-400 text-sm">
-                                                No coupons found. Click "Create Coupon" to add one!
-                                            </TableCell>
-                                        </TableRow>
-                                    ) : (
-                                        filteredPromotions.map((promo) => {
-                                            const isExpired = new Date(promo.validUntil) < new Date();
-                                            return (
-                                                <TableRow key={promo._id || promo.id} className="hover:bg-stone-50/60 transition-colors">
-                                                    <TableCell>
-                                                        <div className="font-bold text-orange-600 tracking-wider bg-orange-50 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-orange-200 text-xs">
-                                                            <Tag className="w-3 h-3 text-orange-500" />
-                                                            {promo.code}
-                                                        </div>
-                                                        <div className="text-xs font-semibold text-stone-800 mt-1">{promo.name}</div>
-                                                        {promo.description && (
-                                                            <div className="text-[11px] text-stone-400 truncate max-w-xs">{promo.description}</div>
-                                                        )}
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <div className="font-bold text-stone-900">
-                                                            {promo.type === 'percentage' ? `${promo.discountValue}%` : `₹${promo.discountValue}`} OFF
-                                                        </div>
-                                                        <div className="text-[11px] text-stone-500">
-                                                            {promo.type === 'percentage' && promo.maxDiscount 
-                                                                ? `Up to ₹${promo.maxDiscount}` 
-                                                                : promo.type === 'percentage' ? 'No cap' : 'Flat discount'}
-                                                        </div>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <span className="text-sm font-semibold text-stone-800">
-                                                            {promo.minOrderAmount > 0 ? `₹${promo.minOrderAmount}` : 'No minimum'}
-                                                        </span>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <div className="flex items-center gap-1.5 text-xs">
-                                                            <span className="font-bold text-stone-900">{promo.usedCount}</span>
-                                                            <span className="text-stone-400">/</span>
-                                                            <span className="text-stone-600">{promo.maxUses || '∞'}</span>
-                                                        </div>
-                                                        <div className="text-[10px] text-stone-400">
-                                                            {promo.maxUsesPerUser ? `${promo.maxUsesPerUser}x per user` : '1x per user'}
-                                                        </div>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <div className="text-xs font-medium text-stone-800">
-                                                            {format(new Date(promo.validUntil), "MMM dd, yyyy")}
-                                                        </div>
-                                                        <div className="text-[11px] mt-0.5">
-                                                            {isExpired ? (
-                                                                <span className="text-rose-600 font-bold">Expired</span>
-                                                            ) : (
-                                                                <span className="text-emerald-600 font-semibold">Active Period</span>
-                                                            )}
-                                                        </div>
-                                                    </TableCell>
-                                                    <TableCell>
-                                                        <Badge 
-                                                            variant={promo.isActive && !isExpired ? "default" : "secondary"} 
-                                                            className={promo.isActive && !isExpired 
-                                                                ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200 border-0 font-bold" 
-                                                                : "bg-stone-100 text-stone-600 border-0"
-                                                            }
-                                                        >
-                                                            {promo.isActive ? 'Active' : 'Disabled'}
-                                                        </Badge>
-                                                    </TableCell>
-                                                    <TableCell className="text-right">
-                                                        <div className="flex justify-end items-center gap-1.5">
-                                                            {/* Edit Button */}
-                                                            <Button 
-                                                                variant="outline" 
-                                                                size="icon" 
-                                                                className="h-8 w-8 hover:bg-orange-50 hover:text-orange-600 border-stone-200 cursor-pointer text-stone-700"
-                                                                onClick={() => handleOpenEdit(promo)}
-                                                                title="Edit Coupon"
-                                                            >
-                                                                <Pencil className="w-3.5 h-3.5" />
-                                                            </Button>
-
-                                                            {/* Toggle Power Button */}
-                                                            <Button 
-                                                                variant="outline" 
-                                                                size="icon" 
-                                                                className={`h-8 w-8 border-stone-200 cursor-pointer ${
-                                                                    promo.isActive 
-                                                                        ? "hover:bg-amber-50 text-amber-600" 
-                                                                        : "hover:bg-emerald-50 text-emerald-600"
-                                                                }`}
-                                                                onClick={() => toggleMutation.mutate(promo._id || promo.id)}
-                                                                title={promo.isActive ? "Disable Coupon" : "Enable Coupon"}
-                                                                disabled={toggleMutation.isPending}
-                                                            >
-                                                                {promo.isActive ? <PowerOff className="w-3.5 h-3.5" /> : <Power className="w-3.5 h-3.5" />}
-                                                            </Button>
-
-                                                            {/* Delete Button */}
-                                                            <Button 
-                                                                variant="outline" 
-                                                                size="icon" 
-                                                                className="h-8 w-8 hover:bg-rose-50 hover:text-rose-600 border-stone-200 cursor-pointer text-stone-500"
-                                                                onClick={() => {
-                                                                    if (window.confirm(`Are you sure you want to delete coupon ${promo.code}?`)) {
-                                                                        deleteMutation.mutate(promo._id || promo.id);
-                                                                    }
-                                                                }}
-                                                                title="Delete Coupon"
-                                                                disabled={deleteMutation.isPending}
-                                                            >
-                                                                <Trash2 className="w-3.5 h-3.5" />
-                                                            </Button>
-                                                        </div>
-                                                    </TableCell>
-                                                </TableRow>
-                                            );
-                                        })
-                                    )}
-                                </TableBody>
-                            </Table>
+                        <h2 className="mt-3 text-lg font-bold">
+                            {promo.type === "percentage" ? promo.discountValue + "% off" : promo.type === "fixed" ? "₹" + promo.discountValue + " off" : promo.type === "free_delivery" ? "Free delivery" : "Buy one, get one"}
+                            {promo.type === "percentage" && !!promo.maxDiscount && <span className="text-sm font-medium"> up to ₹{promo.maxDiscount}</span>}
+                        </h2>
+                        <p className="text-sm text-stone-600">{promo.name}</p>
+                        {promo.description && <p className="mt-1 text-sm text-stone-600">{promo.description}</p>}
+                        <dl className="my-3 grid grid-cols-2 gap-2 border-y border-stone-100 py-3 text-sm">
+                            <div><dt className="text-xs text-stone-500">Minimum order</dt><dd className="font-semibold">{promo.minOrderAmount ? "₹" + promo.minOrderAmount : "None"}</dd></div>
+                            <div><dt className="text-xs text-stone-500">Expiry</dt><dd className="font-semibold">{expiry.toLocaleDateString("en-IN",{day:"numeric",month:"short",year:"numeric",timeZone:"Asia/Kolkata"})}</dd></div>
+                            <div><dt className="text-xs text-stone-500">Used</dt><dd className="font-semibold">{promo.usedCount ?? 0} / {promo.maxUses || "Unlimited"}</dd></div>
+                            <div><dt className="text-xs text-stone-500">Per user</dt><dd className="font-semibold">{promo.maxUsesPerUser ?? 1}</dd></div>
+                        </dl>
+                        <div className="flex flex-wrap gap-2">
+                            <button className={secondary + " flex-auto"} onClick={() => handleOpenEdit(promo)} disabled={busy}><Pencil size={15}/>Edit</button>
+                            <button className={action + " flex-auto"} onClick={() => toggleMutation.mutate(id)} disabled={busy}>{promo.isActive ? "Disable" : "Enable"}</button>
+                            <button aria-label={"Delete " + promo.code} className={action + " text-red-700"} disabled={busy} onClick={() => {
+                                if (window.confirm("Delete coupon " + promo.code + "?")) deleteMutation.mutate(id);
+                            }}><Trash2 size={17}/></button>
                         </div>
-                    )}
-                </CardContent>
-            </Card>
-
-            {/* ============================================================== */}
-            {/* EDIT COUPON DIALOG                                             */}
-            {/* ============================================================== */}
+                    </article>;
+                })}
+            </div>}
+            <Pager page={current} pages={pages} setPage={setPage} />
             <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-                <DialogContent className="sm:max-w-[540px] max-h-[92vh] overflow-y-auto">
+                <DialogContent className="max-h-[94dvh] grid-cols-1 overflow-y-auto overscroll-contain rounded-2xl p-4 text-stone-900 [overflow-wrap:anywhere] sm:max-w-[540px] sm:p-6 [&_input]:min-h-11 [&_input]:min-w-0 [&_input]:text-base [&_textarea]:text-base [&_button]:min-h-11 [&>button]:right-2 [&>button]:top-2 [&>button]:min-w-11 [&>button]:grid [&>button]:place-items-center">
                     <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2 text-xl font-black text-stone-900">
+                        <DialogTitle className="flex flex-wrap items-center gap-2 pr-9 text-lg font-bold text-stone-900">
                             <span className="p-2 bg-orange-100 rounded-xl text-orange-600">
                                 <Pencil className="w-4 h-4" />
                             </span>
-                            Edit Coupon: <span className="font-mono text-orange-600">{editFormData.code || 'COUPON'}</span>
+                            Edit <span className="font-mono text-orange-600">{editFormData.code || 'COUPON'}</span>
                         </DialogTitle>
                         <DialogDescription className="text-xs text-stone-500">
                             Update coupon code, discount percentage, order restrictions, and validity.
@@ -425,12 +314,12 @@ export function PromotionsManager() {
 
                     <div className="grid gap-3.5 py-1">
                         {/* Row 1: Code & Campaign Name */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">Coupon Code*</Label>
+                        <div className="grid min-w-0 grid-cols-1 min-[480px]:grid-cols-2 gap-3">
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-0" className="text-xs font-bold text-stone-700">Coupon Code*</Label>
                                 <div className="relative">
                                     <Tag className="absolute left-3 top-2.5 w-4 h-4 text-stone-400" />
-                                    <Input 
+                                    <Input id="coupon-input-0" 
                                         placeholder="e.g. WELCOME10" 
                                         className="pl-9 uppercase font-bold text-stone-900 tracking-wider"
                                         value={editFormData.code}
@@ -440,28 +329,28 @@ export function PromotionsManager() {
                                         })}
                                     />
                                 </div>
-                                <span className="text-[10px] text-stone-400">Uppercase letters & numbers only</span>
+                                <span className="text-xs text-stone-500">Uppercase letters & numbers only</span>
                             </div>
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">Campaign Name*</Label>
-                                <Input 
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-1" className="text-xs font-bold text-stone-700">Campaign Name*</Label>
+                                <Input id="coupon-input-1" 
                                     placeholder="e.g. New User Offer" 
                                     value={editFormData.name}
                                     onChange={(e) => setEditFormData({...editFormData, name: e.target.value})}
                                 />
-                                <span className="text-[10px] text-stone-400">Internal & customer display title</span>
+                                <span className="text-xs text-stone-500">Internal & customer display title</span>
                             </div>
                         </div>
 
                         {/* Row 2: Discount Type & Discount Value */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">Discount Type</Label>
+                        <div className="grid min-w-0 grid-cols-1 min-[480px]:grid-cols-2 gap-3">
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-2" className="text-xs font-bold text-stone-700">Discount Type</Label>
                                 <Select 
                                     value={editFormData.type} 
-                                    onValueChange={(v: any) => setEditFormData({...editFormData, type: v})}
+                                    onValueChange={(v: Promotion["type"]) => setEditFormData({...editFormData, type: v})}
                                 >
-                                    <SelectTrigger>
+                                    <SelectTrigger id="coupon-input-2">
                                         <SelectValue placeholder="Select type" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -470,8 +359,8 @@ export function PromotionsManager() {
                                     </SelectContent>
                                 </Select>
                             </div>
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-3" className="text-xs font-bold text-stone-700">
                                     Discount Value* {editFormData.type === 'percentage' ? '(%)' : '(₹)'}
                                 </Label>
                                 <div className="relative">
@@ -480,7 +369,7 @@ export function PromotionsManager() {
                                     ) : (
                                         <Hash className="absolute left-3 top-2.5 w-4 h-4 text-stone-400" />
                                     )}
-                                    <Input 
+                                    <Input id="coupon-input-3" 
                                         type="number"
                                         min="1"
                                         className="pl-9 font-bold"
@@ -495,11 +384,11 @@ export function PromotionsManager() {
                         </div>
 
                         {/* Row 3: Max Discount (for %) & Min Order Amount */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="grid min-w-0 grid-cols-1 min-[480px]:grid-cols-2 gap-3">
                             {editFormData.type === 'percentage' ? (
-                                <div className="space-y-1">
-                                    <Label className="text-xs font-bold text-stone-700">Max Discount Limit (₹)</Label>
-                                    <Input 
+                                <div className="min-w-0 space-y-1">
+                                    <Label htmlFor="coupon-input-4" className="text-xs font-bold text-stone-700">Max Discount Limit (₹)</Label>
+                                    <Input id="coupon-input-4" 
                                         type="number"
                                         min="0"
                                         placeholder="e.g. 100 (optional)"
@@ -509,19 +398,19 @@ export function PromotionsManager() {
                                             maxDiscount: e.target.value === '' ? undefined : Number(e.target.value)
                                         })}
                                     />
-                                    <span className="text-[10px] text-stone-400">Leave empty for no limit cap</span>
+                                    <span className="text-xs text-stone-500">Leave empty for no limit cap</span>
                                 </div>
                             ) : (
                                 <div className="space-y-1 opacity-50">
-                                    <Label className="text-xs font-bold text-stone-500">Max Discount Limit</Label>
-                                    <Input disabled placeholder="N/A for fixed amount" />
-                                    <span className="text-[10px] text-stone-400">Only for percentage discounts</span>
+                                    <Label htmlFor="coupon-input-5" className="text-xs font-bold text-stone-500">Max Discount Limit</Label>
+                                    <Input id="coupon-input-5" disabled placeholder="N/A for fixed amount" />
+                                    <span className="text-xs text-stone-500">Only for percentage discounts</span>
                                 </div>
                             )}
 
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">Min Order Amount (₹)</Label>
-                                <Input 
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-6" className="text-xs font-bold text-stone-700">Min Order Amount (₹)</Label>
+                                <Input id="coupon-input-6" 
                                     type="number"
                                     min="0"
                                     placeholder="0 for no minimum"
@@ -531,15 +420,15 @@ export function PromotionsManager() {
                                         minOrderAmount: e.target.value === '' ? 0 : Number(e.target.value)
                                     })}
                                 />
-                                <span className="text-[10px] text-stone-400">0 means no minimum required</span>
+                                <span className="text-xs text-stone-500">0 means no minimum required</span>
                             </div>
                         </div>
 
                         {/* Row 4: Total Usage Limit & Per User Limit */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">Total Usage Limit</Label>
-                                <Input 
+                        <div className="grid min-w-0 grid-cols-1 min-[480px]:grid-cols-2 gap-3">
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-7" className="text-xs font-bold text-stone-700">Total Usage Limit</Label>
+                                <Input id="coupon-input-7" 
                                     type="number"
                                     min="1"
                                     placeholder="Leave empty for unlimited"
@@ -549,11 +438,11 @@ export function PromotionsManager() {
                                         maxUses: e.target.value === '' ? undefined : Number(e.target.value)
                                     })}
                                 />
-                                <span className="text-[10px] text-stone-400">Total redemptions across all users</span>
+                                <span className="text-xs text-stone-500">Total redemptions across all users</span>
                             </div>
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">Max Uses Per Customer</Label>
-                                <Input 
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-8" className="text-xs font-bold text-stone-700">Max Uses Per Customer</Label>
+                                <Input id="coupon-input-8" 
                                     type="number"
                                     min="1"
                                     placeholder="e.g. 1"
@@ -563,28 +452,28 @@ export function PromotionsManager() {
                                         maxUsesPerUser: e.target.value === '' ? 1 : Math.max(1, Number(e.target.value))
                                     })}
                                 />
-                                <span className="text-[10px] text-stone-400">Times 1 customer can use this</span>
+                                <span className="text-xs text-stone-500">Times 1 customer can use this</span>
                             </div>
                         </div>
 
                         {/* Row 5: Validity Date & Active Status */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">Valid Until (Expiry Date)*</Label>
-                                <Input 
+                        <div className="grid min-w-0 grid-cols-1 min-[480px]:grid-cols-2 gap-3">
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-9" className="text-xs font-bold text-stone-700">Valid Until (Expiry Date)*</Label>
+                                <Input id="coupon-input-9" 
                                     type="date"
                                     value={editFormData.validUntil}
                                     onChange={(e) => setEditFormData({...editFormData, validUntil: e.target.value})}
                                 />
-                                <span className="text-[10px] text-stone-400">Expires at 11:59 PM on this date</span>
+                                <span className="text-xs text-stone-500">Expires at 11:59 PM on this date</span>
                             </div>
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">Coupon Status</Label>
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-10" className="text-xs font-bold text-stone-700">Coupon Status</Label>
                                 <Select 
                                     value={editFormData.isActive ? "active" : "disabled"} 
                                     onValueChange={(v) => setEditFormData({...editFormData, isActive: v === "active"})}
                                 >
-                                    <SelectTrigger>
+                                    <SelectTrigger id="coupon-input-10">
                                         <SelectValue placeholder="Status" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -596,9 +485,9 @@ export function PromotionsManager() {
                         </div>
 
                         {/* Row 6: Description */}
-                        <div className="space-y-1">
-                            <Label className="text-xs font-bold text-stone-700">Description / Terms (Optional)</Label>
-                            <Textarea 
+                        <div className="min-w-0 space-y-1">
+                            <Label htmlFor="coupon-input-11" className="text-xs font-bold text-stone-700">Description / Terms (Optional)</Label>
+                            <Textarea id="coupon-input-11" 
                                 placeholder="e.g. Applicable only on lunch & dinner thalis. Valid for this week."
                                 value={editFormData.description}
                                 onChange={(e) => setEditFormData({...editFormData, description: e.target.value})}
@@ -619,7 +508,7 @@ export function PromotionsManager() {
                         </Button>
                         <Button 
                             onClick={handleUpdate} 
-                            className="bg-orange-600 hover:bg-orange-700 text-white font-bold cursor-pointer" 
+                            className="bg-orange-700 hover:bg-orange-800 text-white font-bold cursor-pointer" 
                             disabled={updateMutation.isPending}
                         >
                             {updateMutation.isPending ? (
@@ -635,13 +524,11 @@ export function PromotionsManager() {
                 </DialogContent>
             </Dialog>
 
-            {/* ============================================================== */}
             {/* CREATE COUPON DIALOG                                           */}
-            {/* ============================================================== */}
             <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-                <DialogContent className="sm:max-w-[540px] max-h-[92vh] overflow-y-auto">
+                <DialogContent className="max-h-[94dvh] grid-cols-1 overflow-y-auto overscroll-contain rounded-2xl p-4 text-stone-900 [overflow-wrap:anywhere] sm:max-w-[540px] sm:p-6 [&_input]:min-h-11 [&_input]:min-w-0 [&_input]:text-base [&_textarea]:text-base [&_button]:min-h-11 [&>button]:right-2 [&>button]:top-2 [&>button]:min-w-11 [&>button]:grid [&>button]:place-items-center">
                     <DialogHeader>
-                        <DialogTitle className="flex items-center gap-2 text-xl font-black text-stone-900">
+                        <DialogTitle className="flex flex-wrap items-center gap-2 pr-9 text-lg font-bold text-stone-900">
                             <span className="p-2 bg-orange-100 rounded-xl text-orange-600">
                                 <Plus className="w-4 h-4" />
                             </span>
@@ -654,12 +541,12 @@ export function PromotionsManager() {
 
                     <div className="grid gap-3.5 py-1">
                         {/* Row 1: Code & Campaign Name */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">Coupon Code*</Label>
+                        <div className="grid min-w-0 grid-cols-1 min-[480px]:grid-cols-2 gap-3">
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-12" className="text-xs font-bold text-stone-700">Coupon Code*</Label>
                                 <div className="relative">
                                     <Tag className="absolute left-3 top-2.5 w-4 h-4 text-stone-400" />
-                                    <Input 
+                                    <Input id="coupon-input-12" 
                                         placeholder="e.g. WELCOME10" 
                                         className="pl-9 uppercase font-bold text-stone-900 tracking-wider"
                                         value={formData.code}
@@ -669,28 +556,28 @@ export function PromotionsManager() {
                                         })}
                                     />
                                 </div>
-                                <span className="text-[10px] text-stone-400">Uppercase letters & numbers only</span>
+                                <span className="text-xs text-stone-500">Uppercase letters & numbers only</span>
                             </div>
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">Campaign Name*</Label>
-                                <Input 
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-13" className="text-xs font-bold text-stone-700">Campaign Name*</Label>
+                                <Input id="coupon-input-13" 
                                     placeholder="e.g. New User Offer" 
                                     value={formData.name}
                                     onChange={(e) => setFormData({...formData, name: e.target.value})}
                                 />
-                                <span className="text-[10px] text-stone-400">Visible title for promotion</span>
+                                <span className="text-xs text-stone-500">Visible title for promotion</span>
                             </div>
                         </div>
 
                         {/* Row 2: Discount Type & Discount Value */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">Discount Type</Label>
+                        <div className="grid min-w-0 grid-cols-1 min-[480px]:grid-cols-2 gap-3">
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-14" className="text-xs font-bold text-stone-700">Discount Type</Label>
                                 <Select 
                                     value={formData.type} 
-                                    onValueChange={(v: any) => setFormData({...formData, type: v})}
+                                    onValueChange={(v: CreatePromotionData["type"]) => setFormData({...formData, type: v})}
                                 >
-                                    <SelectTrigger>
+                                    <SelectTrigger id="coupon-input-14">
                                         <SelectValue placeholder="Select type" />
                                     </SelectTrigger>
                                     <SelectContent>
@@ -699,8 +586,8 @@ export function PromotionsManager() {
                                     </SelectContent>
                                 </Select>
                             </div>
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-15" className="text-xs font-bold text-stone-700">
                                     Discount Value* {formData.type === 'percentage' ? '(%)' : '(₹)'}
                                 </Label>
                                 <div className="relative">
@@ -709,7 +596,7 @@ export function PromotionsManager() {
                                     ) : (
                                         <Hash className="absolute left-3 top-2.5 w-4 h-4 text-stone-400" />
                                     )}
-                                    <Input 
+                                    <Input id="coupon-input-15" 
                                         type="number"
                                         min="1"
                                         className="pl-9 font-bold"
@@ -724,11 +611,11 @@ export function PromotionsManager() {
                         </div>
 
                         {/* Row 3: Max Discount & Min Order Amount */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div className="grid min-w-0 grid-cols-1 min-[480px]:grid-cols-2 gap-3">
                             {formData.type === 'percentage' ? (
-                                <div className="space-y-1">
-                                    <Label className="text-xs font-bold text-stone-700">Max Discount Limit (₹)</Label>
-                                    <Input 
+                                <div className="min-w-0 space-y-1">
+                                    <Label htmlFor="coupon-input-16" className="text-xs font-bold text-stone-700">Max Discount Limit (₹)</Label>
+                                    <Input id="coupon-input-16" 
                                         type="number"
                                         min="0"
                                         placeholder="e.g. 100 (optional)"
@@ -738,18 +625,18 @@ export function PromotionsManager() {
                                             maxDiscount: e.target.value === '' ? undefined : Number(e.target.value)
                                         })}
                                     />
-                                    <span className="text-[10px] text-stone-400">Leave empty for no upper cap</span>
+                                    <span className="text-xs text-stone-500">Leave empty for no upper cap</span>
                                 </div>
                             ) : (
                                 <div className="space-y-1 opacity-50">
-                                    <Label className="text-xs font-bold text-stone-500">Max Discount Limit</Label>
-                                    <Input disabled placeholder="N/A for fixed amount" />
+                                    <Label htmlFor="coupon-input-17" className="text-xs font-bold text-stone-500">Max Discount Limit</Label>
+                                    <Input id="coupon-input-17" disabled placeholder="N/A for fixed amount" />
                                 </div>
                             )}
 
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">Min Order Amount (₹)</Label>
-                                <Input 
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-18" className="text-xs font-bold text-stone-700">Min Order Amount (₹)</Label>
+                                <Input id="coupon-input-18" 
                                     type="number"
                                     min="0"
                                     placeholder="0 for no minimum"
@@ -759,15 +646,15 @@ export function PromotionsManager() {
                                         minOrderAmount: e.target.value === '' ? 0 : Number(e.target.value)
                                     })}
                                 />
-                                <span className="text-[10px] text-stone-400">0 means applicable to all orders</span>
+                                <span className="text-xs text-stone-500">0 means applicable to all orders</span>
                             </div>
                         </div>
 
                         {/* Row 4: Total Usage Limit & Per User Limit */}
-                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">Total Usage Limit</Label>
-                                <Input 
+                        <div className="grid min-w-0 grid-cols-1 min-[480px]:grid-cols-2 gap-3">
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-19" className="text-xs font-bold text-stone-700">Total Usage Limit</Label>
+                                <Input id="coupon-input-19" 
                                     type="number"
                                     min="1"
                                     placeholder="Leave empty for unlimited"
@@ -777,11 +664,11 @@ export function PromotionsManager() {
                                         maxUses: e.target.value === '' ? undefined : Number(e.target.value)
                                     })}
                                 />
-                                <span className="text-[10px] text-stone-400">Total redemptions across all users</span>
+                                <span className="text-xs text-stone-500">Total redemptions across all users</span>
                             </div>
-                            <div className="space-y-1">
-                                <Label className="text-xs font-bold text-stone-700">Max Uses Per Customer</Label>
-                                <Input 
+                            <div className="min-w-0 space-y-1">
+                                <Label htmlFor="coupon-input-20" className="text-xs font-bold text-stone-700">Max Uses Per Customer</Label>
+                                <Input id="coupon-input-20" 
                                     type="number"
                                     min="1"
                                     placeholder="e.g. 1"
@@ -791,25 +678,25 @@ export function PromotionsManager() {
                                         maxUsesPerUser: e.target.value === '' ? 1 : Math.max(1, Number(e.target.value))
                                     })}
                                 />
-                                <span className="text-[10px] text-stone-400">Times 1 customer can use this</span>
+                                <span className="text-xs text-stone-500">Times 1 customer can use this</span>
                             </div>
                         </div>
 
                         {/* Row 5: Validity Date */}
-                        <div className="space-y-1">
-                            <Label className="text-xs font-bold text-stone-700">Valid Until (Expiry Date)*</Label>
-                            <Input 
+                        <div className="min-w-0 space-y-1">
+                            <Label htmlFor="coupon-input-21" className="text-xs font-bold text-stone-700">Valid Until (Expiry Date)*</Label>
+                            <Input id="coupon-input-21" 
                                 type="date"
                                 value={formData.validUntil}
                                 onChange={(e) => setFormData({...formData, validUntil: e.target.value})}
                             />
-                            <span className="text-[10px] text-stone-400">Expires at 11:59 PM on this date</span>
+                            <span className="text-xs text-stone-500">Expires at 11:59 PM on this date</span>
                         </div>
 
                         {/* Row 6: Description */}
-                        <div className="space-y-1">
-                            <Label className="text-xs font-bold text-stone-700">Description / Terms (Optional)</Label>
-                            <Textarea 
+                        <div className="min-w-0 space-y-1">
+                            <Label htmlFor="coupon-input-22" className="text-xs font-bold text-stone-700">Description / Terms (Optional)</Label>
+                            <Textarea id="coupon-input-22" 
                                 placeholder="e.g. Applicable only on homemade thalis. Valid till end of the month."
                                 value={formData.description}
                                 onChange={(e) => setFormData({...formData, description: e.target.value})}
@@ -829,7 +716,7 @@ export function PromotionsManager() {
                         </Button>
                         <Button 
                             onClick={handleCreate} 
-                            className="bg-orange-600 hover:bg-orange-700 text-white font-bold cursor-pointer" 
+                            className="bg-orange-700 hover:bg-orange-800 text-white font-bold cursor-pointer" 
                             disabled={createMutation.isPending}
                         >
                             {createMutation.isPending ? (
