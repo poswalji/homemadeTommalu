@@ -4,7 +4,8 @@ import apiClient from '@/lib/axios';
 export interface Review {
   id: string;
   _id?: string;
-  orderId: string | { _id?: string; id?: string }; // Backend may populate
+  adminReply?: AdminReply;
+  orderId: string | { _id?: string; id?: string; orderNumber?: string }; // Backend may populate
   userId: string | { _id?: string; name?: string; email?: string }; // Backend may populate
   storeId: string | { _id?: string; storeName?: string }; // Backend may populate
   storeRating: number;
@@ -77,6 +78,20 @@ export interface PaginatedResponse<T> {
     totalPages: number;
   };
 }
+
+export type AdminReply = { text: string; repliedAt: string };
+export type AdminReviewFilters = {
+  rating?: number;
+  reply?: 'pending' | 'replied';
+  status?: string;
+  storeId?: string;
+  userId?: string;
+  page?: number;
+  limit?: number;
+};
+export type AdminReviewPage = PaginatedResponse<Review> & {
+  summary: { active: number; average: number | null; pending: number };
+};
 
 // Reviews API
 export type ReviewPrompt = { orderId: string; orderNumber?: string };
@@ -151,17 +166,18 @@ export const reviewsApi = {
   },
 
   // Admin: Get all reviews
-  getAllReviews: async (params?: {
-    status?: string;
-    storeId?: string;
-    userId?: string;
-    page?: number;
-    limit?: number;
-  }): Promise<PaginatedResponse<Review>> => {
-    const response = await apiClient.get<PaginatedResponse<Review>>('/reviews/admin/all', {
+  getAllReviews: async (params?: AdminReviewFilters): Promise<AdminReviewPage> => {
+    const response = await apiClient.get<AdminReviewPage>('/reviews/admin/all', {
       params,
     });
     return response.data;
+  },
+
+  replyAsAdmin: async (id: string, text: string, previousReplyAt?: string) => {
+    const response = await apiClient.put<ApiResponse<AdminReply>>('/reviews/admin/' + id + '/reply', {
+      text, previousReplyAt,
+    });
+    return response.data.data;
   },
 
   // Admin: Moderate review

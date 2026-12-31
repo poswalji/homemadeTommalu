@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { orderReference } from '@/lib/order-reference';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useMyReviews, useUpdateReview } from '@/hooks/api';
 import { Button } from '@/components/ui/button';
@@ -74,7 +75,7 @@ export default function CustomerReviewsPage() {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">My Reviews</h1>
-          <p className="text-gray-600 mt-2 text-sm">View and manage your reviews</p>
+          <p className="text-gray-600 mt-2 text-sm">Your ratings and replies from Tommalu</p>
         </div>
         <Link className="font-semibold text-orange-700 underline" href="/customer/orders">Review a delivered order</Link>
       </div>
@@ -98,12 +99,12 @@ export default function CustomerReviewsPage() {
               {reviews.map((review: any) => (
                 <div
                   key={review.id}
-                  className="p-4 border border-gray-200 rounded-lg hover:shadow-md transition-shadow"
+                  className="min-w-0 rounded-2xl border border-stone-200 p-3 [overflow-wrap:anywhere] sm:p-4"
                 >
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
                     <div className="flex-1">
                       <div className="flex items-start gap-3 mb-2">
-                        <div className="p-2 rounded-lg bg-blue-100 text-blue-600">
+                        <div className="hidden rounded-lg bg-orange-50 p-2 text-orange-700 sm:block">
                           <MessageSquare className="w-5 h-5" />
                         </div>
                         <div className="flex-1">
@@ -129,7 +130,7 @@ export default function CustomerReviewsPage() {
                           )}
                           <div className="flex flex-wrap gap-4 text-xs text-gray-500">
                             <span>
-                              Order: #{(typeof review.orderId==='string' ? review.orderId : review.orderId?._id) || 'N/A'}
+                              Order #{orderReference(review.orderId)}
                             </span>
                             <span>•</span>
                             <span>{new Date(review.createdAt).toLocaleDateString()}</span>
@@ -140,6 +141,15 @@ export default function CustomerReviewsPage() {
                               </>
                             )}
                           </div>
+                          {review.adminReply?.text && (
+                            <section className="mt-3 rounded-xl bg-orange-50 p-3">
+                              <h3 className="mb-1 text-sm font-bold text-orange-900">Tommalu replied</h3>
+                              <p dir="auto" className="whitespace-pre-wrap text-sm leading-6 text-stone-800">{review.adminReply.text}</p>
+                              <p className="mt-2 text-xs text-stone-600">{new Date(review.adminReply.repliedAt).toLocaleString('en-IN', {
+                                timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+                              })}</p>
+                            </section>
+                          )}
                           {review.storeResponse?.response && (
                             <div className="mt-2 p-3 bg-blue-50 rounded-lg">
                               <p className="text-xs font-medium text-blue-800 mb-1">Store response</p>

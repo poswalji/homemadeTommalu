@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { reviewsApi, type CreateReviewData, type UpdateReviewData, type StoreResponseData } from '@/services/api/reviews.api';
+import { reviewsApi, type AdminReviewFilters, type CreateReviewData, type UpdateReviewData, type StoreResponseData } from '@/services/api/reviews.api';
 import { useAuth } from '@/providers/auth-provider';
 import { reviewKeys, ordersKeys } from '@/config/query.config';
 
@@ -23,6 +23,7 @@ export const useMyReviews = (params?: {orderId?: string; page?: number; limit?: 
   return useQuery({
     queryKey: [...reviewKeys.user(), user?._id || user?.id, params],
     queryFn: () => reviewsApi.getMyReviews(params),
+    ...(!params?.orderId && { staleTime: 0, refetchOnWindowFocus: true }),
     enabled: enabled && isAuthenticated && !!user,
   });
 };
@@ -89,16 +90,29 @@ export const useReportReview = () => {
 };
 
 // Admin: Get all reviews
-export const useAllReviews = (params?: {
-  status?: string;
-  storeId?: string;
-  userId?: string;
-  page?: number;
-  limit?: number;
-}) => {
+export const useAllReviews = (params?: AdminReviewFilters) => {
+  const { user } = useAuth();
   return useQuery({
-    queryKey: [...reviewKeys.admin(), params],
+    queryKey: [...reviewKeys.admin(), user?._id || user?.id, params],
     queryFn: () => reviewsApi.getAllReviews(params),
+    enabled: user?.role === 'admin',
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    gcTime: 0,
+  });
+};
+
+export const useAdminReply = () => {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, text, previousReplyAt }: { id: string; text: string; previousReplyAt?: string }) =>
+      reviewsApi.replyAsAdmin(id, text, previousReplyAt),
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: reviewKeys.admin() }),
+        client.invalidateQueries({ queryKey: reviewKeys.user() }),
+      ]);
+    },
   });
 };
 
