@@ -1,6 +1,7 @@
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
 
+import { CustomerReviews } from "@/components/sections/customer-reviews";
 import { StatsSection } from "@/components/sections/stats-section";
 import { HowItWorksSection } from "@/components/sections/how-it-works-section";
 import { HeroSection } from "@/components/sections/hero-section";
@@ -25,6 +26,7 @@ export default function Home() {
             <HowItWorksSection />
           </div>
         </div>
+        <CustomerReviews />
         <WhatsAppButton />
       </main>
       <Footer />
