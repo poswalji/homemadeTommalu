@@ -334,18 +334,29 @@ export default function DeliveryDashboard() {
     };
   }, [allOrders, financials]);
 
-  const activeOrdersCount = allOrders.filter((o) => {
-    const st = (o.status || "").toLowerCase();
-    return ["scheduled", "picked_up", "pending", "confirmed", "outfordelivery", "out_for_delivery", "assigned", "accepted", "preparing", "ready"].includes(st);
-  }).length;
-
-  const deliveredOrdersCount = allOrders.filter(
-    (o) => (o.status || "").toLowerCase() === "delivered"
-  ).length;
-
-  const failedOrdersCount = allOrders.filter(
-    (o) => (o.status || "").toLowerCase() === "failed"
-  ).length;
+  const isIssue = (status: string) =>
+    ["failed","cancelled","rejected","payment_failed","refund_initiated","refund_completed"].includes(status);
+  const matchesSlot = (order: Order) =>
+    slotFilter === "All" || order.timeSlot?.toLowerCase() === slotFilter;
+  function matchesStatus(order: Order, tab: typeof statusTab) {
+    const status = (order.status || "").toLowerCase();
+    if (tab === "failed") return isIssue(status);
+    if (tab === "delivered") return status === "delivered";
+    return ["scheduled","picked_up","pending","confirmed","outfordelivery","out_for_delivery",
+      "assigned","accepted","preparing","ready"].includes(status);
+  }
+  const slotOrders = allOrders.filter(matchesSlot);
+  const activeOrdersCount = slotOrders.filter(o => matchesStatus(o, "active")).length;
+  const deliveredOrdersCount = slotOrders.filter(o => matchesStatus(o, "delivered")).length;
+  const failedOrdersCount = slotOrders.filter(o => matchesStatus(o, "failed")).length;
+  const shiftDelivered = allOrders.filter(o => matchesStatus(o, "delivered")).length;
+  const visibleAreas = Object.entries(groupedOrders)
+    .map(([area, orders]) => [area, orders.filter(o => matchesSlot(o) && matchesStatus(o, statusTab))] as const)
+    .filter(([, orders]) => orders.length > 0);
+  const emptyTitle = statusTab === "failed" ? "No delivery issues"
+    : statusTab === "delivered" ? "No completed deliveries"
+    : allOrders.length ? "No active deliveries" : "No Deliveries Assigned";
+  const scope = slotFilter === "All" ? "this shift" : slotFilter;
 
   // COD Delivered Orders List for Cash Handover Statement
   const codDeliveredOrders = allOrders.filter((o) => {
@@ -535,7 +546,7 @@ export default function DeliveryDashboard() {
                   📦 Shift Progress
                 </span>
                 <div className="text-2xl font-black text-white">
-                  {deliveredOrdersCount} <span className="text-sm font-normal text-slate-400">/ {allOrders.length}</span>
+                  {shiftDelivered} <span className="text-sm font-normal text-slate-400">/ {allOrders.length}</span>
                 </div>
               </div>
               <div className="mt-2 pt-2 border-t border-slate-700">
@@ -543,7 +554,7 @@ export default function DeliveryDashboard() {
                   <div
                     className="bg-emerald-500 h-full rounded-full transition-all duration-500"
                     style={{
-                      width: `${allOrders.length > 0 ? (deliveredOrdersCount / allOrders.length) * 100 : 0}%`,
+                      width: `${allOrders.length > 0 ? (shiftDelivered / allOrders.length) * 100 : 0}%`,
                     }}
                   ></div>
                 </div>
@@ -559,6 +570,7 @@ export default function DeliveryDashboard() {
           {/* Main Status Tabs */}
           <div className="flex bg-slate-950 p-1 rounded-2xl border border-slate-800 shadow-sm">
             <button
+              aria-pressed={statusTab === "active"}
               onClick={() => setStatusTab("active")}
               className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
                 statusTab === "active"
@@ -573,6 +585,7 @@ export default function DeliveryDashboard() {
             </button>
 
             <button
+              aria-pressed={statusTab === "delivered"}
               onClick={() => setStatusTab("delivered")}
               className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
                 statusTab === "delivered"
@@ -587,6 +600,7 @@ export default function DeliveryDashboard() {
             </button>
 
             <button
+              aria-pressed={statusTab === "failed"}
               onClick={() => setStatusTab("failed")}
               className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold transition-all ${
                 statusTab === "failed"
@@ -604,6 +618,7 @@ export default function DeliveryDashboard() {
           {/* Time Slot Filters */}
           <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-2xl border border-slate-800 self-start sm:self-auto">
             <button
+              aria-pressed={slotFilter === "All"}
               onClick={() => setSlotFilter("All")}
               className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                 slotFilter === "All"
@@ -614,6 +629,7 @@ export default function DeliveryDashboard() {
               All Slots
             </button>
             <button
+              aria-pressed={slotFilter === "lunch"}
               onClick={() => setSlotFilter("lunch")}
               className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                 slotFilter === "lunch"
@@ -624,6 +640,7 @@ export default function DeliveryDashboard() {
               <span>☀️ Lunch</span>
             </button>
             <button
+              aria-pressed={slotFilter === "dinner"}
               onClick={() => setSlotFilter("dinner")}
               className={`flex items-center gap-1 px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
                 slotFilter === "dinner"
@@ -639,25 +656,25 @@ export default function DeliveryDashboard() {
 
       {/* 4. ORDERS LIST ACCORDING TO AREA & FILTERS */}
       <main className="max-w-4xl mx-auto px-4 mt-6 space-y-6">
-        {allOrders.length === 0 ? (
+        {visibleAreas.length === 0 ? (
           <div className="bg-slate-950 border border-slate-800 rounded-3xl p-10 text-center">
             <div className="w-16 h-16 rounded-3xl bg-slate-800 flex items-center justify-center mx-auto text-slate-500 mb-4">
               <Package size={30} />
             </div>
-            <h3 className="text-lg font-bold text-white">No Deliveries Assigned</h3>
+            <h3 className="text-lg font-bold text-white">{error ? "Could not refresh deliveries" : emptyTitle}</h3>
             <p className="text-sm text-slate-400 mt-1 max-w-sm mx-auto">
-              You do not have any active or scheduled deliveries assigned for today's shift yet.
+              {error ? "Check your connection and retry." : "No matching stops for " + scope + "."}
             </p>
             <button
               onClick={handleRefresh}
               className="mt-5 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-orange-600 hover:bg-orange-700 text-white text-xs font-bold transition-colors"
             >
               <RefreshCw size={14} />
-              <span>Check for New Assignments</span>
+              <span>{statusTab === "active" ? "Check for New Assignments" : "Refresh list"}</span>
             </button>
           </div>
         ) : (
-          Object.entries(groupedOrders)
+          visibleAreas
             .sort(([, ordersA], [, ordersB]) => {
               const minA = Math.min(...ordersA.map(o => (o.stopNumber ?? (o.deliverySequence || 9999))));
               const minB = Math.min(...ordersB.map(o => (o.stopNumber ?? (o.deliverySequence || 9999))));
@@ -666,24 +683,6 @@ export default function DeliveryDashboard() {
             .map(([area, areaOrders]) => {
               // Filter and sort area orders based on status tab and slot filter
               const filteredAreaOrders = areaOrders
-                .filter((order) => {
-                  const st = (order.status || "").toLowerCase();
-
-                  let matchesTab = false;
-                  if (statusTab === "active") {
-                    matchesTab = ["scheduled", "picked_up", "pending", "confirmed", "outfordelivery", "out_for_delivery", "assigned", "accepted", "preparing", "ready"].includes(st);
-                  } else if (statusTab === "delivered") {
-                    matchesTab = st === "delivered";
-                  } else if (statusTab === "failed") {
-                    matchesTab = st === "failed" || st === "cancelled" || st === "rejected";
-                  }
-
-                  const matchesSlot =
-                    slotFilter === "All" ||
-                    (order.timeSlot && order.timeSlot.toLowerCase() === slotFilter.toLowerCase());
-
-                  return matchesTab && matchesSlot;
-                })
                 .sort((a, b) => {
                   const numA = a.stopNumber ?? (a.deliverySequence || 9999);
                   const numB = b.stopNumber ?? (b.deliverySequence || 9999);
@@ -730,7 +729,7 @@ export default function DeliveryDashboard() {
                   const cashAmount = order.collectionAmount ?? order.finalPrice ?? 0;
                   const st = (order.status || "").toLowerCase();
                   const isDelivered = st === "delivered";
-                  const isFailed = ["failed","cancelled","rejected","payment_failed","refund_initiated","refund_completed"].includes(st);
+                  const isFailed = isIssue(st);
                   const isOutForDelivery = st === "picked_up" || st === "outfordelivery" || st === "out_for_delivery";
 
                   return (
@@ -1022,6 +1021,7 @@ export default function DeliveryDashboard() {
                 </h3>
               </div>
               <button
+                aria-label="Close cash breakdown"
                 onClick={() => setShowHisaabModal(false)}
                 className="p-2 rounded-xl text-slate-400 hover:text-white hover:bg-slate-800 cursor-pointer"
               >
