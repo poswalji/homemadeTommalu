@@ -1,6 +1,5 @@
 'use client';
 
-import { PhoneLogin, usePhoneConfig } from '@/components/auth/PhoneLogin';
 import { useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
@@ -18,7 +17,6 @@ import { Eye, EyeOff, Mail, Lock } from 'lucide-react';
 
 export default function LoginPage() {
    const router = useRouter();
-   const phoneConfig = usePhoneConfig();
    const searchParams = useSearchParams();
    const [email, setEmail] = useState('');
    const [password, setPassword] = useState('');
@@ -121,14 +119,10 @@ export default function LoginPage() {
             <Card className='w-full max-w-md p-8'>
                <div className='text-center mb-8'>
                   <h1 className='text-3xl font-bold text-gray-900'>
-                     Welcome Back
+                     {searchParams?.get('returnUrl') === '/checkout' ? 'Sign in to order' : 'Welcome Back'}
                   </h1>
-                  <p className='text-gray-600 mt-2'>Sign in to your account</p>
+                  <p className='text-gray-600 mt-2'>{searchParams?.get('returnUrl') === '/checkout' ? 'Continue with Google or email to return to checkout.' : 'Sign in to your account'}</p>
                </div>
-
-               {phoneConfig.data && <PhoneLogin onSuccess={user =>
-                  router.replace(loginDestination(user.role, searchParams?.get('returnUrl') ?? null))
-               }/>}
 
                {error && (
                   <Alert

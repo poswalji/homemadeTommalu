@@ -8,6 +8,7 @@ import Image from "next/image";
 import { Check, ChevronDown, MessageSquare, Minus, Moon, Plus, Share2, ShoppingCart, Sun } from "lucide-react";
 import { useHomemade } from "@/context/homemade-context";
 import { useApp } from "@/context/app-context";
+import { useAuthMe } from "@/hooks/api";
 import { useRouter, useSearchParams } from "next/navigation";
 import { format } from "date-fns";
 import { generateMenuShareText } from "@/utils/menuShare";
@@ -31,6 +32,7 @@ function Stepper({ label, count, min, change }: {
 
 export function HomemadeSection() {
     const router = useRouter();
+    const { data: checkoutAuth } = useAuthMe();
     const { state, selectedSlot, setSelectedSlot, loading, refreshMenu } = useHomemade();
     const { addToCart } = useApp();
 
@@ -187,7 +189,7 @@ export function HomemadeSection() {
         };
 
         sessionStorage.setItem("checkoutOrderDetails", JSON.stringify(orderDetails));
-        router.push("/checkout");
+        router.push(checkoutAuth?.user ? "/checkout" : "/login?returnUrl=%2Fcheckout");
     };
 
     // Cart keeps extra rotis on the first plate only.
@@ -275,7 +277,7 @@ export function HomemadeSection() {
         };
 
         sessionStorage.setItem("checkoutOrderDetails", JSON.stringify(orderDetails));
-        router.push("/checkout");
+        router.push(checkoutAuth?.user ? "/checkout" : "/login?returnUrl=%2Fcheckout");
     };
 
     const handleSundayAddToCart = () => {
