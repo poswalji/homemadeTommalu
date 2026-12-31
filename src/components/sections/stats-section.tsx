@@ -1,99 +1,65 @@
 "use client";
 
-import { useMealDisplay } from "@/context/homemade-context";
-import { motion } from "framer-motion";
-import { ShoppingBag, Flame, Clock } from "lucide-react";
-
-import { Skeleton } from "@/components/ui/skeleton";
+import { ArrowRight, Moon, Sun } from "lucide-react";
+import { useHomemade } from "@/context/homemade-context";
 
 export function StatsSection() {
-  const {lunchOpen,dinnerOpen,loading:isLoading}=useMealDisplay();
-  const stats = [
-    {icon:<ShoppingBag className="h-8 w-8"/>, value:lunchOpen?'Open':'Closed',label:'Lunch orders',highlight:false},
-    {icon:<Clock className="h-8 w-8"/>,value:'11:30 AM–2 PM',label:'Lunch delivery',highlight:false},
-    {icon:<Flame className="h-8 w-8"/>,value:dinnerOpen?'Open':'Closed',label:'Dinner orders',highlight:false},
-    {icon:<Clock className="h-8 w-8"/>,value:'7:30–10 PM',label:'Dinner delivery',highlight:false}
-  ];
+  const { state, loading, refreshMenu, setSelectedSlot } = useHomemade();
+  const meals = [
+    { name: "Lunch", time: "11:30 AM – 2 PM", icon: Sun, open: state.lunchSlotAvailable, special: state.sundayLunch },
+    { name: "Dinner", time: "7:30 – 10 PM", icon: Moon, open: state.dinnerSlotAvailable, special: state.sundayDinner },
+  ] as const;
+  const regularMenu = Object.values(state.thalis).some(item => item.isAvailable && item.price > 0);
 
   return (
-    <section className="py-20 md:py-24 bg-gradient-to-b from-white to-orange-50/50">
-      <div className="container px-4 md:px-8 mx-auto">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true }}
-          transition={{ duration: 0.6 }}
-          className="text-center mb-16"
-        >
-          <div className="inline-block px-3 py-1 mb-4 text-xs font-semibold tracking-wider text-orange-600 uppercase bg-orange-100 rounded-full">
-            Live Status
-          </div>
-          <h2 className="text-3xl md:text-5xl font-bold mb-6 text-gray-900">
-            Today on <span className="text-transparent bg-clip-text bg-gradient-to-r from-orange-600 to-red-600">Tommalu</span>
-          </h2>
-          <p className="text-gray-600 max-w-2xl mx-auto text-lg leading-relaxed">
-            Delivery times are shown in Indian Standard Time.
-          </p>
-        </motion.div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-          {stats.map((stat, index) => (
-            <motion.div
-              key={index}
-              initial={{ opacity: 0, y: 20 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true }}
-              transition={{ duration: 0.5, delay: index * 0.1 }}
-              className={`bg-white rounded-2xl p-8 text-center shadow-lg hover:shadow-xl transition-all duration-300 border ${
-                stat.highlight ? "border-red-200 bg-red-50/30" : "border-gray-100"
-              } group relative overflow-hidden`}
-            >
-              {stat.highlight && (
-                <div className="absolute top-0 right-0 w-24 h-24 bg-red-500/5 rounded-bl-full -mr-8 -mt-8 transition-transform duration-500 group-hover:scale-150" />
-              )}
-              
-              <div className="flex justify-center mb-6 relative z-10">
-                <div
-                  className={`${
-                    stat.highlight
-                      ? "bg-red-100 group-hover:bg-red-200"
-                      : "bg-orange-50 group-hover:bg-orange-100"
-                  } rounded-2xl p-4 transition-colors duration-300`}
-                >
-                  <div className={stat.highlight ? "text-red-500" : "text-orange-600"}>
-                    {stat.icon}
-                  </div>
-                </div>
-              </div>
-              
-              {isLoading && !stat.highlight ? (
-                <div className="relative z-10">
-                  <Skeleton className="h-10 w-24 mx-auto mb-2" />
-                  <Skeleton className="h-5 w-32 mx-auto" />
-                </div>
-              ) : (
-                <div className="relative z-10">
-                  <h3
-                    className={`text-4xl lg:text-5xl font-bold mb-3 tracking-tight ${
-                      stat.highlight ? "text-red-600" : "text-gray-900"
-                    }`}
-                  >
-                    {stat.value}
-                  </h3>
-                  <p
-                    className={`font-semibold ${
-                      stat.highlight ? "text-red-500" : "text-gray-600"
-                    }`}
-                  >
-                    {stat.label}
-                  </p>
-                </div>
-              )}
-            </motion.div>
-          ))}
+    <section aria-labelledby="meal-times" className="min-w-0 rounded-3xl bg-[#301b10] px-4 py-5 text-white sm:p-7">
+      <h2 id="meal-times" className="text-xl font-bold tracking-tight sm:text-2xl">Today’s deliveries</h2>
+      <p className="mt-1 text-sm text-orange-100">Live order status · Delivery times in IST</p>
+      {!loading && (state.isServiceOff || !state.isAvailable) ? (
+        <div role="status" className="mt-5 rounded-2xl bg-white/10 p-4 text-sm">
+          {state.isServiceOff ? "Meal service is paused today." : (
+            <>
+              <p>We couldn’t load today’s menu.</p>
+              <button type="button" onClick={refreshMenu} className="mt-2 min-h-11 rounded-xl bg-orange-100 px-4 font-bold text-orange-950">
+                Try again
+              </button>
+            </>
+          )}
         </div>
-      </div>
+      ) : (
+        <ul className="mt-3 divide-y divide-white/15" aria-busy={loading}>
+          {meals.map(({ name, time, icon: Icon, open, special }) => {
+            const available = !loading && open && (state.isSunday ? !!special?.price : regularMenu);
+            const content = (
+              <>
+                <span className="hidden size-10 shrink-0 items-center justify-center rounded-full bg-white/10 text-orange-200 min-[360px]:flex">
+                  <Icon size={20} aria-hidden="true" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-base font-bold">{name}</span>
+                  <span className="block text-sm text-orange-100">{time}</span>
+                </span>
+                <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold ${available ? "bg-emerald-100 text-emerald-950" : "bg-white/10 text-stone-100"}`}>
+                  {loading ? "Checking" : available ? "Open" : "Closed"}
+                  {available && <ArrowRight size={14} aria-hidden="true" />}
+                </span>
+              </>
+            );
+            const row = "flex items-center gap-3 py-4";
+            return (
+              <li key={name}>
+                {available ? (
+                  <a href="#homemadefood" onClick={() => setSelectedSlot(name)}
+                    aria-label={`${name} orders open. Delivery ${time}. View ${name} menu`}
+                    className={row + " rounded-lg focus-visible:outline focus-visible:outline-orange-200"}>
+                    {content}
+                  </a>
+                ) : <div className={row}>{content}</div>}
+              </li>
+            );
+          })}
+        </ul>
+      )}
     </section>
   );
 }
-
