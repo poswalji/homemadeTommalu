@@ -15,6 +15,8 @@ import {
   Tag,
   Bell,
   Boxes,
+  ChevronDown,
+  Gift,
   X,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -26,14 +28,16 @@ import { useEffect, useRef } from 'react';
 const adminNavItems = [
   { name: 'Dashboard', href: '/admin', icon: LayoutDashboard },
   { name: 'Orders', href: '/admin/orders', icon: ShoppingBag },
-  { name: 'Homemade Food', href: '/admin/homemade-food', icon: ChefHat },
+  { name: 'Daily menu', href: '/admin/homemade-food', icon: ChefHat },
   { name: 'Subscriptions', href: '/admin/subscriptions', icon: CreditCard },
-  { name: 'Delivery partners', href: '/admin/delivery-boys', icon: Bike },
-  { name: 'Kitchen stock', href: '/admin/inventory', icon: Boxes },
+  { name: 'Deliveries', href: '/admin/delivery-boys', icon: Bike },
   { name: 'Sales & collections', href: '/admin/analytics', icon: ChartBar },
+];
+const extraItems = [
+  { name: 'Kitchen stock', href: '/admin/inventory', icon: Boxes },
   { name: 'Users', href: '/admin/users', icon: Users },
-  { name: 'Offers & Coupons', href: '/admin/promotions', icon: Tag },
-  { name: 'Referrals & Rewards', href: '/admin/referrals', icon: Tag },
+  { name: 'Coupons', href: '/admin/promotions', icon: Tag },
+  { name: 'Referrals', href: '/admin/referrals', icon: Gift },
   { name: 'Notifications', href: '/admin/notifications', icon: Bell },
   { name: 'Disputes', href: '/admin/disputes', icon: Ticket },
 ];
@@ -65,6 +69,26 @@ export function AdminSidebar({ isOpen, onClose }: AdminSidebarProps) {
     };
   }, [isOpen, onClose]);
 
+  const active = (href: string) => pathname === href || (href !== '/admin' && !!pathname?.startsWith(href + '/'));
+  const renderLink = ({ name, href, icon: Icon }: (typeof adminNavItems)[number]) => {
+          const current = active(href);
+          return (
+            <Link
+              key={href}
+              href={href} prefetch={false}
+              onClick={onClose}
+              aria-current={current ? 'page' : undefined}
+              className={cn(
+                'flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold',
+                current ? 'bg-orange-50 text-orange-800' : 'text-stone-600 hover:bg-stone-100',
+              )}
+            >
+              <Icon size={18} />
+              {name}
+            </Link>
+          );
+        };
+
   const menu = (
     <div className="flex min-h-full flex-col bg-white">
       <div className="flex items-center justify-between gap-2 px-5 py-4">
@@ -81,24 +105,13 @@ export function AdminSidebar({ isOpen, onClose }: AdminSidebarProps) {
         </button>
       </div>
       <nav aria-label="Admin" className="flex-1 space-y-1 px-3 pb-4">
-        {adminNavItems.map(({ name, href, icon: Icon }) => {
-          const current = pathname === href || (href !== '/admin' && pathname?.startsWith(href + '/'));
-          return (
-            <Link
-              key={href}
-              href={href} prefetch={false}
-              onClick={onClose}
-              aria-current={current ? 'page' : undefined}
-              className={cn(
-                'flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold',
-                current ? 'bg-orange-50 text-orange-800' : 'text-stone-600 hover:bg-stone-100',
-              )}
-            >
-              <Icon size={18} />
-              {name}
-            </Link>
-          );
-        })}
+        {adminNavItems.map(renderLink)}
+        <details key={pathname} open={extraItems.some(item => active(item.href))} className="group mt-4 border-t pt-2">
+          <summary className="flex min-h-12 list-none cursor-pointer items-center justify-between rounded-xl px-3 text-sm font-bold text-stone-700 hover:bg-stone-50 [&::-webkit-details-marker]:hidden">
+            More tools <ChevronDown size={17} className="group-open:rotate-180" />
+          </summary>
+          <div className="space-y-1">{extraItems.map(renderLink)}</div>
+        </details>
       </nav>
       <div className="border-t border-stone-100 p-3 pb-[max(12px,env(safe-area-inset-bottom))]">
         <Button
