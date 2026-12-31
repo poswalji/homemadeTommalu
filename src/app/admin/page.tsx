@@ -50,6 +50,11 @@ export default function AdminDashboard(){
   const customers=summary.data?.data?.customers;
   const orders:Stop[]=Array.isArray(customers)?customers:[];
   const open=orders.filter(o=>o.id && stage(o));
+  const istDate = new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'});
+  const today=istDate.format(new Date());
+  const isToday=(o:Stop)=>Number.isFinite(Date.parse(o.createdAt))&&istDate.format(new Date(o.createdAt))===today;
+  const todayOrders=open.filter(isToday);
+  const older=open.filter(o=>!isToday(o));
   const pending=Array.isArray(requests.data?.data)?requests.data.data.length:null;
   const busy=summary.isFetching||requests.isFetching;
   const count=(n?:number|null)=>n??(summary.isLoading?'…':'—');
@@ -58,6 +63,15 @@ export default function AdminDashboard(){
     if(results.some(r=>r.isError))toast.error('Could not refresh all totals');
   };
   const day=new Date().toLocaleDateString('en-IN',{...dateOptions,weekday:'short'});
+  const renderOrder=(o:Stop)=><Link key={o.id} prefetch={false} href={'/admin/orders/'+o.id} className={row}>
+        <div className="min-w-0 flex-1">
+          <h3 className="font-bold">{o.name||'Customer'}</h3>
+          <p className="text-xs text-stone-600">#{orderReference(o)} · {new Date(o.createdAt).toLocaleString('en-IN',{...dateOptions,hour:'numeric',minute:'2-digit'})}</p>
+          <p className="mt-1 text-xs">{o.mealType||'Meal'} · {o.plates??'—'} {o.plates===1?'plate':'plates'}</p>
+        </div>
+        <div className="text-right"><strong>{rupees(o.amount??0)}</strong><p className="text-xs font-semibold text-orange-800">{stage(o)}</p></div>
+        <ArrowRight size={16}/>
+      </Link>;
   return <div className="mx-auto max-w-5xl space-y-4 pb-24 text-sm text-stone-900 [overflow-wrap:anywhere]">
     <header className="flex items-center justify-between gap-2">
       <div>
@@ -91,7 +105,7 @@ export default function AdminDashboard(){
           {([['Lunch',Sun,stats?.lunchCount],['Dinner',Moon,stats?.dinnerCount]] as const).map(([label,Icon,n])=>
             <div key={label} className="flex flex-wrap items-center gap-1.5 px-3 py-4 sm:px-5">
               <Icon size={16} className={label==='Lunch'?'text-amber-300':'text-indigo-200'}/>
-              <strong>{label}</strong><span className="text-xs text-stone-200">{count(n)} thalis</span>
+              <strong>{label}</strong><span className="text-xs text-stone-200">{count(n)} {n===1?'thali':'thalis'}</span>
             </div>)}
         </div>
       </section>
@@ -113,19 +127,15 @@ export default function AdminDashboard(){
     </div>
     <section className={panel+' divide-y divide-stone-100 overflow-hidden'}>
       <div className="flex min-h-14 items-center justify-between gap-2 px-4">
-        <h2 className="font-bold">Open orders {Array.isArray(customers)?'· '+open.length:''}</h2>
+        <h2 className="font-bold">Today’s open orders {Array.isArray(customers)?'· '+todayOrders.length:''}</h2>
         <Link prefetch={false} href="/admin/orders" className="flex items-center gap-1 py-3 font-semibold text-orange-800">All orders <ArrowRight size={15}/></Link>
       </div>
-      {!open.length&&<p className="p-5 text-center text-stone-600" role="status">{summary.isLoading?'Loading orders…':summary.isError||!Array.isArray(customers)?'Orders unavailable':'No open orders'}</p>}
-      {open.slice(0,5).map(o=><Link key={o.id} prefetch={false} href={'/admin/orders/'+o.id} className={row}>
-        <div className="min-w-0 flex-1">
-          <h3 className="font-bold">{o.name||'Customer'}</h3>
-          <p className="text-xs text-stone-600">#{orderReference(o)} · {new Date(o.createdAt).toLocaleString('en-IN',{...dateOptions,hour:'numeric',minute:'2-digit'})}</p>
-          <p className="mt-1 text-xs">{o.mealType||'Meal'} · {o.plates??'—'} plates</p>
-        </div>
-        <div className="text-right"><strong>{rupees(o.amount??0)}</strong><p className="text-xs font-semibold text-orange-800">{stage(o)}</p></div>
-        <ArrowRight size={16}/>
-      </Link>)}
+      {!todayOrders.length&&<p className="p-5 text-center text-stone-600" role="status">{summary.isLoading?'Loading orders…':summary.isError||!Array.isArray(customers)?'Orders unavailable':'No open orders today'}</p>}
+      {todayOrders.slice(0,5).map(renderOrder)}
+      {!!older.length&&<details>
+        <summary className="min-h-12 cursor-pointer px-4 py-4 font-semibold text-stone-600">Earlier open orders · {older.length}</summary>
+        <div className="divide-y divide-stone-100">{older.map(renderOrder)}</div>
+      </details>}
     </section>
     {form==='order'&&<NewOrder isOpen onClose={()=>setForm(null)} onSuccess={()=>{setForm(null);void summary.refetch()}}/>}
     {form==='subscriber'&&<NewSubscriber isOpen onClose={()=>setForm(null)} onSuccess={()=>{setForm(null);void refresh()}}/>}
