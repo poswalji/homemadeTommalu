@@ -1,7 +1,7 @@
 'use client';
 import { handleApiError } from "@/lib/axios";
 import { Heading, frame, panel, Find, Choose, Feedback, filters, Pill, action, secondary, Sheet, Pager } from '@/components/admin/toolkit';
-import { ResolveTicket } from '@/components/admin/resolve-ticket';
+import { RefundStatus, ResolveTicket } from '@/components/admin/resolve-ticket';
 import { orderReference } from "@/lib/order-reference";
 
 import React, { useState, useMemo } from 'react';
@@ -182,7 +182,7 @@ export default function DisputesPage() {
           const customer = typeof dispute.userId === "object" ? dispute.userId : null;
           const order = typeof dispute.orderId === "object" ? dispute.orderId : null;
           const price = order?.finalPrice ?? order?.totalAmount;
-          const done = ["resolved", "closed", "rejected"].includes(dispute.status);
+          const done = dispute.refund?.state === "pending" || ["resolved", "closed", "rejected"].includes(dispute.status);
           return <article className={panel} key={id}>
             <div className="flex flex-wrap items-center gap-2">
               {getStatusBadge(dispute.status)}{getPriorityBadge(dispute.priority)}
@@ -191,7 +191,8 @@ export default function DisputesPage() {
             <h2 className="mt-3 text-lg font-bold">{dispute.title}</h2>
             <p className="mt-1 line-clamp-2 text-sm leading-6 text-stone-700">{dispute.description}</p>
             <p className="mt-2 text-sm text-stone-600">{types[dispute.type] || dispute.type} · Order #{orderReference(dispute.orderId)}{price !== undefined && price !== null && " · ₹" + price}</p>
-            {dispute.resolution && <p className="mt-2 text-sm text-emerald-800">{dispute.resolution.action?.replace(/_/g, " ")} {dispute.resolution.amount ? " · ₹" + dispute.resolution.amount : ""}</p>}
+            <RefundStatus ticket={dispute} />
+            {dispute.resolution?.action && !dispute.refund && <p className="mt-2 text-sm text-emerald-800">{dispute.resolution.action?.replace(/_/g, " ")} {dispute.resolution.amount ? " · ₹" + dispute.resolution.amount : ""}</p>}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-stone-100 pt-3">
               <div className="min-w-0 text-sm">
                 <p className="font-semibold">{customer?.name || customer?.email || "Customer"}</p>
@@ -336,7 +337,8 @@ export default function DisputesPage() {
               )}
 
               {/* Resolution Info (if exists) */}
-              {selectedDisputeForDetails.resolution && (
+              <RefundStatus ticket={selectedDisputeForDetails} close={() => setSelectedDisputeForDetails(null)} />
+              {selectedDisputeForDetails.resolution?.action && (
                 <div className="p-4 bg-emerald-50 rounded-2xl border border-emerald-200 text-xs space-y-2">
                   <div className="flex flex-wrap items-center gap-2 text-emerald-800 font-bold">
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
@@ -387,13 +389,13 @@ export default function DisputesPage() {
 
             <div className="flex flex-wrap gap-2 border-t border-stone-200 p-4">
               <Link className={action} href={"/admin/disputes/" + (selectedDisputeForDetails.id || selectedDisputeForDetails._id)}>Full page</Link>
-              {!["closed","resolved","rejected"].includes(selectedDisputeForDetails.status) && (
+              {selectedDisputeForDetails.refund?.state !== "pending" && !["closed","resolved","rejected"].includes(selectedDisputeForDetails.status) && (
                 <button className={secondary} onClick={() => { setResolvingDispute(selectedDisputeForDetails); setSelectedDisputeForDetails(null); }}>Resolve</button>
               )}
-              {!["escalated","closed"].includes(selectedDisputeForDetails.status) && (
+              {selectedDisputeForDetails.refund?.state !== "pending" && !["escalated","closed","resolved","rejected"].includes(selectedDisputeForDetails.status) && (
                 <button className={action} onClick={() => { setEscalateNote(""); setEscalatingDispute(selectedDisputeForDetails); setSelectedDisputeForDetails(null); }}>Escalate</button>
               )}
-              {selectedDisputeForDetails.status !== "closed" && (
+              {selectedDisputeForDetails.refund?.state !== "pending" && selectedDisputeForDetails.status !== "closed" && (
                 <button className={action + " text-red-700"} onClick={() => { setCloseNote(""); setClosingDispute(selectedDisputeForDetails); setSelectedDisputeForDetails(null); }}>Close ticket</button>
               )}
             </div>
