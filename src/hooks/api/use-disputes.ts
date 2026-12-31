@@ -71,7 +71,8 @@ export const useResolveDispute = () => {
   return useMutation({
     mutationFn: ({ id, data }: { id: string; data: ResolveDisputeData }) =>
       disputesApi.resolveDispute(id, data),
-    onSuccess: (_, variables) => {
+    retry: false,
+    onSettled: (_, _error, variables) => {
       queryClient.invalidateQueries({ queryKey: disputeKeys.detail(variables.id) });
       queryClient.invalidateQueries({ queryKey: disputeKeys.admin() });
       queryClient.invalidateQueries({ queryKey: disputeKeys.user() });

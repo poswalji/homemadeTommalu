@@ -4,7 +4,7 @@ import apiClient from '@/lib/axios';
 export interface Dispute {
   id: string;
   _id?: string;
-  orderId: string | { _id?: string; id?: string; status?: string; finalPrice?: number; totalAmount?: number }; // Backend may populate
+  orderId: string | { _id?: string; id?: string; status?: string; finalPrice?: number; totalAmount?: number; paymentMethod?: string; paymentStatus?: string; refundAmount?: number }; // Backend may populate
   userId: string | { _id?: string; id?: string; name?: string; email?: string; phone?: string }; // Backend may populate
   storeId: string | { _id?: string; id?: string; storeName?: string }; // Backend may populate
   type: 'order_issue' | 'payment_issue' | 'quality_issue' | 'delivery_issue' | 'other';
@@ -13,6 +13,12 @@ export interface Dispute {
   attachments?: string[];
   status: 'open' | 'under_review' | 'escalated' | 'resolved' | 'closed' | 'rejected';
   priority: 'low' | 'medium' | 'high' | 'urgent';
+  refund?: {
+    state: 'pending' | 'completed' | 'failed';
+    amount: number;
+    channel: 'razorpay' | 'manual';
+    reference?: string | null;
+  };
   resolution?: {
     action: 'refund_full' | 'refund_partial' | 'store_action' | 'no_action' | 'other';
     amount?: number;
@@ -39,7 +45,9 @@ export interface CreateDisputeData {
 }
 
 export interface ResolveDisputeData {
-  action: 'refund_full' | 'refund_partial' | 'store_action' | 'no_action' | 'other';
+  refundMode?: 'razorpay' | 'manual';
+  returned?: boolean;
+  action: 'refund_status' | 'refund_full' | 'refund_partial' | 'store_action' | 'no_action' | 'other';
   amount?: number;
   notes?: string;
 }

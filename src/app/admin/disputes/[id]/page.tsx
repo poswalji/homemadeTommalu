@@ -1,7 +1,7 @@
 'use client';
 import { toast } from "sonner";
 import { handleApiError } from "@/lib/axios";
-import { ResolveTicket } from '@/components/admin/resolve-ticket';
+import { RefundStatus, ResolveTicket } from '@/components/admin/resolve-ticket';
 import { orderReference } from "@/lib/order-reference";
 
 import { useState } from 'react';
@@ -212,7 +212,7 @@ export default function DisputeDetailPage() {
 
           {/* Header Action Buttons */}
           <div className="flex flex-wrap items-center gap-2 [&_button]:min-h-11">
-            {dispute.status !== 'resolved' && dispute.status !== 'closed' && (
+            {dispute.refund?.state !== 'pending' && !['rejected','resolved','closed'].includes(dispute.status) && (
               <Button
                 onClick={() => {
                   setResolveDialogOpen(true);
@@ -224,7 +224,7 @@ export default function DisputeDetailPage() {
               </Button>
             )}
 
-            {dispute.status !== 'escalated' && dispute.status !== 'closed' && (
+            {dispute.refund?.state !== 'pending' && !['rejected','resolved','closed','escalated'].includes(dispute.status) && (
               <Button
                 variant="outline"
                 onClick={() => setIsEscalateOpen(true)}
@@ -235,7 +235,7 @@ export default function DisputeDetailPage() {
               </Button>
             )}
 
-            {dispute.status !== 'closed' && (
+            {dispute.refund?.state !== 'pending' && dispute.status !== 'closed' && (
               <Button
                 variant="outline"
                 onClick={() => setIsCloseOpen(true)}
@@ -248,6 +248,7 @@ export default function DisputeDetailPage() {
           </div>
         </div>
 
+        {dispute.refund && <div className="px-4 pb-4"><RefundStatus ticket={dispute} /></div>}
         {/* 3-Column Info Cards */}
         <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-stone-200">
           {/* 1. Customer */}
@@ -388,7 +389,7 @@ export default function DisputeDetailPage() {
       </Card>
 
       {/* Resolution Details (if resolved) */}
-      {dispute.resolution && (
+      {dispute.resolution?.action && (
         <Card className="border-emerald-200 bg-emerald-50/50 shadow-sm rounded-3xl p-6 space-y-3">
           <div className="flex items-center gap-2 text-emerald-800">
             <CheckCircle2 className="w-5 h-5 text-emerald-600" />
