@@ -5,7 +5,7 @@ import { ordersKeys } from "@/config/query.config";
 import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, CalendarDays, ChevronRight, Coins, Gift, ShoppingBag, Truck } from "lucide-react";
+import { ArrowRight, CalendarDays, ChevronRight, Coins, Gift, MessageSquareText, ShoppingBag, Truck } from "lucide-react";
 import { useAuth } from "@/providers/auth-provider";
 import { useMealDisplay } from "@/context/homemade-context";
 import { ordersApi, type Order } from "@/services/api/orders.api";
@@ -182,6 +182,14 @@ export default function CustomerDashboard() {
         </section>
         <div className="min-w-0 space-y-4">
           {!active.length && orderPanel}
+          <Link href="/customer/reviews" className={panel + " " + row + " hover:border-orange-300"}>
+            <span className={icon + " bg-orange-50 text-orange-800"}><MessageSquareText size={21} /></span>
+            <span className="flex-1">
+              <span className="block font-bold">My reviews</span>
+              <span className="text-sm text-stone-600">See your ratings and replies from Tommalu</span>
+            </span>
+            <ChevronRight size={18} />
+          </Link>
           <Link href="/customer/refer-and-earn" className={panel + " " + row + " hover:border-orange-300"}>
             <span className={icon + " bg-green-50 text-green-800"}><Gift size={21} /></span>
             <span className="flex-1">

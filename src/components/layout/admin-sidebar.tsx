@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   LayoutDashboard,
+  MessageSquareText,
   Users,
   ShoppingBag,
   LogOut,
@@ -31,6 +32,7 @@ const adminNavItems = [
   { name: 'Daily menu', href: '/admin/homemade-food', icon: ChefHat },
   { name: 'Subscriptions', href: '/admin/subscriptions', icon: CreditCard },
   { name: 'Deliveries', href: '/admin/delivery-boys', icon: Bike },
+  { name: 'Reviews', href: '/admin/reviews', icon: MessageSquareText },
   { name: 'Sales & collections', href: '/admin/analytics', icon: ChartBar },
 ];
 const extraItems = [
