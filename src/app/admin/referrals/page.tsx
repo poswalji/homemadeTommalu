@@ -38,7 +38,7 @@ function Settings({ campaign }: { campaign: Campaign | null }) {
     <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl bg-stone-50 px-3 text-sm font-semibold">
       Enable referrals
       <Switch aria-label="Enable referrals" checked={enabled} onCheckedChange={setEnabled}
-        className="data-[state=checked]:bg-orange-700 data-[state=unchecked]:bg-stone-300" />
+        className="data-[state=checked]:bg-orange-700 data-[state=unchecked]:bg-stone-300 [&>span]:bg-white" />
     </label>
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
       <label className="text-sm font-semibold">Referrer reward (₹)

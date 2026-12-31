@@ -307,7 +307,7 @@ export function PromotionsManager() {
                                 variant={editFormData.isActive ? "default" : "secondary"} 
                                 className={editFormData.isActive ? "bg-emerald-100 text-emerald-800" : "bg-stone-200 text-stone-700"}
                             >
-                                {editFormData.isActive ? 'Active' : 'Disabled'}
+                                {editFormData.isActive ? 'Enabled' : 'Disabled'}
                             </Badge>
                         </div>
                     )}
@@ -477,8 +477,8 @@ export function PromotionsManager() {
                                         <SelectValue placeholder="Status" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="active">Active (Customers can use)</SelectItem>
-                                        <SelectItem value="disabled">Disabled (Cannot be used)</SelectItem>
+                                        <SelectItem value="active">Enabled</SelectItem>
+                                        <SelectItem value="disabled">Disabled</SelectItem>
                                     </SelectContent>
                                 </Select>
                             </div>
