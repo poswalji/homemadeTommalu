@@ -15,7 +15,7 @@ import { handleApiError } from "@/lib/axios";
 const labels = ["Tap a star to rate", "Poor", "Fair", "Good", "Very good", "Excellent"];
 
 export function DeliveryReviewPrompt() {
-  const path = usePathname();
+  const path = usePathname() ?? "";
   const { user, isLoading } = useAuth();
   const account = user?._id || user?.id;
   // Never interrupt checkout, sign-in, account forms or payment redirects.
