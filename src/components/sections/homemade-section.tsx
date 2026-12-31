@@ -1,5 +1,6 @@
 "use client";
 
+import { regularMenu } from '@/utils/regularMenu';
 import { useState } from "react";
 
 import Image from "next/image";
@@ -96,10 +97,7 @@ export function HomemadeSection() {
         return defaultItems;
     };
 
-    const regularSavedItems = getThaliItems('regular', ["4 Roti, Dal", "Rice", "Salad"]);
-    const regularIngredients = regularSavedItems.some(i => i.toLowerCase().includes('sabji'))
-        ? regularSavedItems.map(i => i.toLowerCase().includes('sabji') && !i.includes('(') ? `${i} (${activeSabji})` : i)
-        : [`1 Seasonal Sabji (${activeSabji})`, ...regularSavedItems];
+    const regularIngredients = regularMenu(activeSabji, lunchSelected ? state.lunchItems : state.dinnerItems);
 
     const desiSavedItems = getThaliItems('desiSpecial', ["Dal", "6 Ghee Roti / Chawal", "Boondi Raita", "Lahsun Chutney", "Salad"]);
     const desiIngredients = desiSavedItems.some(i => i.toLowerCase().includes('sabji'))
@@ -304,6 +302,8 @@ export function HomemadeSection() {
             dinnerPrice: state.isSunday ? (state.sundayDinner?.price || 149) : regularThaliPrice,
             isSunday: state.isSunday,
             sundayItem: state.sundayItem,
+            regularAvailable: state.thalis?.regular?.isAvailable !== false,
+            specials: available.filter(t => t.id !== 'regular').map(({ name, price }) => ({ name, price })),
             sundayLunchName: state.sundayLunch?.name,
             sundayDinnerName: state.sundayDinner?.name || state.sundayItem
         });
