@@ -20,7 +20,7 @@ export default function SubscriptionsAdminPage() {
           className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-xl bg-orange-700 px-3 text-sm font-bold text-white hover:bg-orange-800"
         >
           <Plus size={16} />
-          Add subscriber
+          Add Subscription
         </button>
       </header>
       <Tabs value={tab} onValueChange={setTab}>
