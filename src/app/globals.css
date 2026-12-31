@@ -171,3 +171,12 @@ body {
       margin: 4mm;
    }
 }
+
+@media (width < 48rem) {
+   body:has([data-customer-bar]) {
+      --customer-nav-space: calc(4.5rem + env(safe-area-inset-bottom));
+   }
+   body:has([data-customer-bar]) footer {
+      padding-bottom: calc(2rem + var(--customer-nav-space));
+   }
+}

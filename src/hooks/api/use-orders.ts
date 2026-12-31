@@ -40,9 +40,9 @@ export const useCreateOrderFromCart = () => {
 };
 
 // Get customer's orders
-export const useMyOrders = (options?: { refetchInterval?: number }) => {
+export const useMyOrders = (options?: { refetchInterval?: number; account?: string }) => {
    return useQuery({
-      queryKey: ordersKeys.my(),
+      queryKey: [...ordersKeys.my(), options?.account],
       queryFn: () => ordersApi.getMyOrders(),
       staleTime: 1000 * 2, // 2 seconds
       refetchInterval: options?.refetchInterval ?? 4000, // Live auto-update every 4s
@@ -134,4 +134,3 @@ export const useAddManualOrder = () => {
         },
     });
 };
-
