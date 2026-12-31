@@ -44,7 +44,7 @@ const AREAS = ["Nims", "Achrol", "Talamod"];
 
 export default function CheckoutPage() {
     const router = useRouter();
-    const { data, isLoading, error, refetch } = useAuthMe();
+    const { data, isPending: isLoading, error, refetch } = useAuthMe();
     const status = (error as {response?: {status?: number}} | null)?.response?.status;
     const scope = data?.user?._id || data?.user?.id;
     const needsLogin = status === 401 || (!isLoading && !error && !scope);
