@@ -33,7 +33,15 @@ export const notificationsApi = {
     unreadOnly?: boolean;
   }): Promise<NotificationResponse> => {
     const response = await axios.get('/notifications', { params });
-    return response.data;
+    const result = response.data;
+    const page = Array.isArray(result.data) ? { ...result, notifications: result.data } : result.data;
+    const notifications = (page?.notifications || []).map((n: any) => ({
+      ...n, id: String(n.id || n._id), relatedId: n.relatedId?._id || n.relatedId?.id || n.relatedId
+    }));
+    return { success: result.success, data: {
+      notifications, total: page?.total ?? notifications.length,
+      unreadCount: page?.unreadCount ?? notifications.filter((n: Notification) => !n.read).length
+    }};
   },
 
   // Get unread count

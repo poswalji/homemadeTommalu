@@ -1,3 +1,4 @@
+import { showOrderAlert } from '@/lib/order-alert';
 import { useEffect, useState, useCallback } from 'react';
 import { getToken, onMessage } from 'firebase/messaging';
 import { messaging } from '@/config/firebase.config';
@@ -15,11 +16,16 @@ function setupGlobalForegroundMessageListener() {
   isGlobalMessageListenerAttached = true;
 
   onMessage(messaging, (payload) => {
-    console.log('[FCM] Foreground message received:', payload);
+
 
     const title = payload.notification?.title || payload.data?.title || 'Tommalu Notification';
     const body = payload.notification?.body || payload.data?.body || payload.data?.message || '';
     const orderId = payload.data?.orderId || payload.data?.relatedId || '';
+    if (orderId && payload.data?.url?.startsWith('/customer/orders')) {
+      showOrderAlert(orderId, title, body);
+      return;
+    }
+    window.dispatchEvent(new Event('tommalu-notifications'));
     const dedupeKey = String(orderId || `${title}-${body}`);
 
     // Deduplicate: ignore if same alert was received in the last 60 seconds
@@ -82,7 +88,7 @@ function setupGlobalForegroundMessageListener() {
   });
 }
 
-export const usePushNotifications = () => {
+export const usePushNotifications = (autoSync = false) => {
   const { user } = useAuth();
   const [permission, setPermission] = useState<NotificationPermission | null>(null);
   const [isRegistering, setIsRegistering] = useState(false);
@@ -103,7 +109,7 @@ export const usePushNotifications = () => {
     setIsRegistering(true);
     try {
       console.log('Requesting notification permission...');
-      const permissionResult = await Notification.requestPermission();
+      const permissionResult = Notification.permission === 'granted' ? 'granted' : await Notification.requestPermission();
       setPermission(permissionResult);
 
       if (permissionResult === 'granted') {
@@ -114,7 +120,7 @@ export const usePushNotifications = () => {
         let swReg: ServiceWorkerRegistration | undefined;
         if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
           try {
-            swReg = await navigator.serviceWorker.register('/firebase-messaging-sw.js?messagingSenderId=33897793800&projectId=tommalu-553e0');
+            swReg = await navigator.serviceWorker.register('/firebase-messaging-sw.js');
             await navigator.serviceWorker.ready;
           } catch (swErr) {
             console.warn('Service Worker registration warning:', swErr);
@@ -148,10 +154,10 @@ export const usePushNotifications = () => {
 
   // Auto-sync token if permission is already granted and user is logged in
   useEffect(() => {
-    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted' && user) {
-      requestPermissionAndGetToken();
+    if (autoSync && typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted' && user) {
+      requestPermissionAndGetToken().then(token => { if (!token) window.dispatchEvent(new Event("tommalu-push-failed")); });
     }
-  }, [user, requestPermissionAndGetToken]);
+  }, [user, autoSync, requestPermissionAndGetToken]);
 
   const testPush = useCallback(async () => {
     try {
@@ -166,6 +172,7 @@ export const usePushNotifications = () => {
   }, []);
 
   return {
+    supported: Boolean(messaging),
     permission,
     isRegistering,
     requestPermission: requestPermissionAndGetToken,
