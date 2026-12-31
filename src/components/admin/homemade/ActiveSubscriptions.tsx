@@ -351,9 +351,11 @@ export function ActiveSubscriptions() {
                   {s.rotiPreference && ' · ' + s.rotiPreference}
                 </p>
                 <div className="flex flex-wrap justify-between gap-1 pt-1 text-xs text-stone-600">
-                  <span>
-                    {dayLabel(s.startDate)} – {dayLabel(s.endDate)}
-                  </span>
+                  <button type="button" disabled={disabled} onClick={()=>open(s,'period')}
+                    className="flex min-h-11 w-full flex-wrap items-center justify-between gap-1 rounded-xl border border-orange-200 bg-white px-2 text-sm font-semibold text-stone-800">
+                    <span>{dayLabel(s.startDate)} – {dayLabel(s.endDate)}</span>
+                    <span className="font-bold text-orange-800">Edit dates</span>
+                  </button>
                   {editable && days != null && (
                     <strong className={days <= 7 ? 'text-orange-800' : ''}>
                       {days < 0
@@ -426,9 +428,6 @@ export function ActiveSubscriptions() {
                         Add day off
                       </button>
                     )}
-                    <button className={secondary + ' grow'} disabled={disabled} onClick={() => open(s, 'period')}>
-                      Validity
-                    </button>
                     <button className={secondary + ' grow'} disabled={disabled} onClick={() => open(s, 'price')}>
                       Price
                     </button>
@@ -480,10 +479,17 @@ export function ActiveSubscriptions() {
             <EditSubscriptionPeriodModal
               isOpen
               onClose={close}
+              key={selected._id}
+              customer={selected.customerName}
+              leave={selected.pausedDaysUsed||0}
+              unavailable={(selected.pauseRequests||[]).filter(r=>r.status!=='rejected').map(r=>r.date.slice(0,10))}
               currentStartDate={selected.startDate}
               currentEndDate={selected.endDate}
               onSave={(start, end) =>
-                update(() => subscriptionApi.updatePeriod(selected._id, start, end), 'Validity updated', true)
+                update(async () => {
+                  const result=await subscriptionApi.updatePeriod(selected._id,start,end);
+                  if(result.deliveryWarning) toast.warning(result.deliveryWarning);
+                }, 'Dates saved', true)
               }
             />
           )}
