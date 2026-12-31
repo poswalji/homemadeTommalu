@@ -1,6 +1,7 @@
 "use client";
 import { orderReference } from "@/lib/order-reference";
 
+import { ordersKeys } from "@/config/query.config";
 import { useQuery } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
@@ -68,7 +69,8 @@ export default function CustomerDashboard() {
   const { selectedSlot, open, delivery, priceLabel, loading } = useMealDisplay();
   const account = user?._id || user?.id;
   const orders = useQuery({
-    queryKey: ["customer-dashboard", account, "orders"],
+    queryKey: [...ordersKeys.my(), account],
+    staleTime: 2000,
     enabled: !!account && !isLoading,
     queryFn: () => ordersApi.getMyOrders(),
     refetchInterval: query => query.state.data?.data?.some(orderStage) ? 15000 : false,

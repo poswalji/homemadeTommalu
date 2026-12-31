@@ -126,7 +126,7 @@ export function PwaInstallPrompt() {
     return (
         <>
             {/* Floating Bottom PWA Install Banner - Safely contained inside viewport */}
-            <div className="fixed bottom-4 left-3 right-3 sm:left-auto sm:right-4 sm:max-w-sm max-w-[calc(100vw-1.5rem)] z-50 overflow-hidden box-border animate-in fade-in slide-in-from-bottom-3 duration-300">
+            <div className="fixed bottom-[calc(1rem+var(--customer-nav-space,0px))] left-3 right-3 sm:left-auto sm:right-4 sm:max-w-sm max-w-[calc(100vw-1.5rem)] z-50 overflow-hidden box-border animate-in fade-in slide-in-from-bottom-3 duration-300">
                 <div className="bg-white/95 backdrop-blur-md rounded-2xl p-3.5 sm:p-4 shadow-2xl border-2 border-orange-500/20 ring-1 ring-black/5 flex items-center justify-between gap-2.5 sm:gap-3 box-border overflow-hidden">
                     {/* App Icon */}
                     <div className="relative w-11 h-11 sm:w-12 sm:h-12 rounded-xl overflow-hidden shadow-md shrink-0 border border-orange-100 bg-orange-50 flex items-center justify-center">

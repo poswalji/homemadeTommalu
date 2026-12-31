@@ -2,6 +2,7 @@
 import { deliveryProgress } from "@/lib/delivery-progress";
 import { orderReference } from "@/lib/order-reference";
 
+import { useAuth } from '@/providers/auth-provider';
 import { useState } from 'react';
 import Link from 'next/link';
 import { ChevronDown, FileText, Package, Search, ShoppingBag, Truck } from 'lucide-react';
@@ -21,7 +22,8 @@ export default function CustomerOrdersPage() {
   const [selectedOrder, setSelectedOrder] = useState<string | null>(null);
   const [cancellationReason, setCancellationReason] = useState('');
   const [invoiceOrder, setInvoiceOrder] = useState<Order | null>(null);
-  const { data, isLoading, error, refetch } = useMyOrders();
+  const { user } = useAuth();
+  const { data, isLoading, error, refetch } = useMyOrders({ account: user?._id || user?.id });
   const cancelOrder = useCancelOrder();
 
   const orders = [...(data?.data || [])].sort((a, b) =>

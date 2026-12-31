@@ -10,17 +10,15 @@ import {
    Home,
    ShoppingBag,
    User,
-   MapPin,
-   Star,
-   AlertCircle,
+   LayoutDashboard,
    CalendarDays,
-   Bell,
+
 } from 'lucide-react';
 import Image from 'next/image';
-import { useMemo, useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
 import { useAuth } from '@/providers/auth-provider';
-import { getGuestCart } from '@/lib/cart-storage';
+
 import { useLogout } from '@/hooks/api/use-auth';
 import { cn } from '@/lib/utils';
 import { Spinner } from '@/components/ui/spinner';
@@ -29,7 +27,7 @@ import { CartDrawer } from '@/components/cart/cart-drawer';
 import { NotificationBell } from './notification-bell';
 
 const customerNavItems = [
-   { name: 'Dashboard', href: '/customer', icon: Home },
+   { name: 'Dashboard', href: '/customer', icon: LayoutDashboard },
    { name: 'Orders', href: '/customer/orders', icon: ShoppingBag },
    { name: 'Subscriptions', href: '/customer/subscriptions', icon: CalendarDays },
    { name: 'Profile', href: '/customer/profile', icon: User },
@@ -37,7 +35,7 @@ const customerNavItems = [
 
 export function Header() {
    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-   const [customerSidebarOpen, setCustomerSidebarOpen] = useState(false);
+
    const [isCartOpen, setIsCartOpen] = useState(false);
    const router = useRouter();
    const pathname = usePathname();
@@ -48,20 +46,11 @@ export function Header() {
    // Check if we're on a customer page
    const isCustomerPage = pathname?.startsWith('/customer');
 
-   // Close menus on route change
-
-   const guestCount = useMemo(() => {
-      try {
-         return getGuestCart().items.reduce(
-            (sum, it) => sum + (it.quantity || 0),
-            0
-         );
-      } catch {
-         return 0;
-      }
-   }, []);
-
-   
+   const customer = isAuthenticated && user?.role === 'customer';
+   const showBar = isCustomerPage || (customer && (pathname === '/' || pathname === '/homemade'));
+   const isCurrent = (href: string) => pathname === href ||
+      (href !== '/customer' && href !== '/' && pathname?.startsWith(href + '/'));
+   useEffect(() => { setMobileMenuOpen(false); }, [pathname]);
 
    return (
       <>
@@ -74,7 +63,7 @@ export function Header() {
                   <Image
                      src='/logo.png'
                      alt='Tommalu'
-                     className={isCustomerPage ? 'w-24 object-contain pt-3 sm:w-[120px]' : 'object-contain pt-3'}
+                     className={showBar ? 'w-24 object-contain pt-3 sm:w-[120px]' : 'object-contain pt-3'}
                      width={120}
                      height={32}
                      priority
@@ -82,44 +71,43 @@ export function Header() {
                </Link>
 
                {/* Desktop Navigation */}
-               <nav className='hidden md:flex items-center space-x-6'>
+               <nav className='hidden md:flex items-center gap-2 text-xs lg:gap-6 lg:text-base'>
                   {!isCustomerPage ? (
                      <>
                         <Link
                            href='/'
-                           className='text-base font-medium text-gray-900'>
+                           className='font-medium text-gray-900'>
                            Home
                         </Link>
                         <Link
                            href='/homemade'
-                           className='text-base font-medium text-gray-900'>
+                           className='font-medium text-gray-900'>
                            Place Order
                         </Link>
                         <Link
                            href='/#subscription-plans'
-                           className='text-base font-medium text-gray-900'>
+                           className='font-medium text-gray-900'>
                            Subscription Plans
                         </Link>
                         {user?.role === 'admin' && (
                            <Link
                               href='/admin'
-                              className='text-base font-medium text-gray-900'>
+                              className='font-medium text-gray-900'>
                               Dashboard
                            </Link>
                         )}
                        
-                        {user?.role === 'customer' && (
-                           <Link
-                              href='/customer'
-                              className='text-base font-medium text-gray-900'>
-                              Dashboard
-                           </Link>
+                        {customer && (
+                           <>
+                              <Link href='/customer/orders' className='rounded-xl bg-orange-50 px-3 py-2 font-bold text-orange-800'>Orders</Link>
+                              <Link href='/customer' className='font-medium text-stone-800'>Dashboard</Link>
+                           </>
                         )}
                      </>
                   ) : null}
                </nav>
 
-               <div className={isCustomerPage ? 'flex items-center gap-1 sm:gap-3' : 'flex items-center space-x-3'}>
+               <div className={showBar ? 'flex items-center gap-1 sm:gap-3' : 'flex items-center space-x-3'}>
                   {/* Notification Bell (Swiggy / Zomato style) */}
                    <NotificationBell />
 
@@ -178,33 +166,21 @@ export function Header() {
 
             {/* Mobile Menu - All Pages */}
             {mobileMenuOpen && (
-               <div className='md:hidden border-t bg-white'>
+               <div className='md:hidden max-h-[calc(100dvh-9rem)] overflow-y-auto border-t bg-white'>
                   <nav className='flex flex-col px-4 py-4 space-y-1'>
-                     {/* Mobile Cart Link */}
-                     <button
-                        type='button'
-                        onClick={() => {
-                           setMobileMenuOpen(false);
-                           setIsCartOpen(true);
-                        }}
-                        className='flex items-center justify-between px-3 py-3 text-base font-bold text-orange-700 bg-orange-50 rounded-lg hover:bg-orange-100 transition-colors w-full text-left cursor-pointer'>
-                        <div className='flex items-center gap-3'>
-                           <ShoppingCart className='w-5 h-5 text-orange-600' />
-                           <span>View Food Cart</span>
-                        </div>
-                        {cartCount > 0 && (
-                           <span className='bg-orange-600 text-white font-extrabold text-xs px-2 py-0.5 rounded-full'>
-                              {cartCount} {cartCount === 1 ? 'item' : 'items'}
-                           </span>
-                        )}
-                     </button>
-                     <Link
+                     {!showBar && customer && (
+                        <Link href='/customer/orders' onClick={() => setMobileMenuOpen(false)}
+                           className='flex items-center gap-3 rounded-xl bg-orange-50 p-3 font-bold text-orange-800'>
+                           <ShoppingBag size={20} /> My orders
+                        </Link>
+                     )}
+                     {!showBar && (<Link
                         href='/'
                         className='flex items-center gap-3 px-3 py-3 text-base font-medium text-gray-700 rounded-lg hover:bg-gray-50 hover:text-gray-900 transition-colors'
                         onClick={() => setMobileMenuOpen(false)}>
                         <Home className='w-5 h-5 text-gray-500' />
                         Home
-                     </Link>
+                     </Link>)}
                      <Link
                         href='/homemade'
                         className='flex items-center gap-3 px-3 py-3 text-base font-medium text-gray-700 rounded-lg hover:bg-gray-50 hover:text-gray-900 transition-colors'
@@ -249,23 +225,20 @@ export function Header() {
                            </>
                         ) : (
                            <div className='flex justify-between space-x-2'>
-                              <Button
-                                 onClick={() => {
-                                    const targetPath = user?.role === 'admin' ? '/admin' : '/customer';
-                                    router.push(targetPath);
-                                    setMobileMenuOpen(false);
-                                 }}
-                                 variant='outline'
-                                 className='w-full'>
-                                 Dashboard
-                              </Button>
+                              {!showBar || user?.role !== 'customer' ? (
+                                 <Link href={user?.role === 'admin' ? '/admin' : '/customer'}
+                                    onClick={() => setMobileMenuOpen(false)}
+                                    className='flex min-h-11 flex-1 items-center justify-center rounded-xl border font-bold'>
+                                    Dashboard
+                                 </Link>
+                              ) : null}
                               <Button
                                  onClick={() => {
                                     logout.mutate();
                                     setMobileMenuOpen(false);
                                  }}
                                  variant='ghost'
-                                 className='w-full'>
+                                 className='flex-1'>
                                  Logout
                               </Button>
                            </div>
@@ -285,7 +258,7 @@ export function Header() {
                   <nav className='flex-1 p-4 space-y-2 overflow-y-auto'>
                      {customerNavItems.map((item) => {
                         const Icon = item.icon;
-                        const isActive = pathname === item.href || (item.href !== '/customer' && pathname?.startsWith(item.href + '/'));
+                        const isActive = isCurrent(item.href);
 
                         return (
                            <Link
@@ -331,37 +304,20 @@ export function Header() {
             )
          }
 
-         {/* Customer Mobile Bottom Navigation */}
-         {isCustomerPage && (
-            <nav className='fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-5px_18px_#301b1008] md:hidden'>
-               <div className='flex h-16 items-center justify-around px-1'>
-                  {customerNavItems.map((item) => {
-                     const Icon = item.icon;
-                     const isActive = pathname === item.href || (item.href !== '/customer' && pathname?.startsWith(item.href + '/'));
+         {showBar && (
+            <nav aria-label="Customer navigation" data-customer-bar
+               className="fixed inset-x-0 bottom-0 z-40 border-t border-stone-200 bg-white pb-[env(safe-area-inset-bottom)] shadow-[0_-4px_20px_#301b100a] md:hidden">
+               <div className="grid grid-cols-5 px-1 py-1.5">
+                  {[{ name: 'Home', href: '/', icon: Home }, ...customerNavItems].map(({ name, href, icon: Icon }) => {
+                     const active = isCurrent(href);
+                     const label = name === 'Subscriptions' ? 'Plans' : name === 'Dashboard' ? 'Overview' : name;
                      return (
-                        <Link
-                           key={item.href}
-                           href={item.href}
-                              aria-current={isActive ? 'page' : undefined}
-                           className={cn(
-                              'flex flex-col items-center justify-center gap-0.5 sm:gap-1 flex-1 h-full transition-colors min-w-0 px-1',
-                              isActive
-                                 ? 'text-orange-800'
-                                 : 'text-gray-600'
-                           )}>
-                           <Icon
-                              className={cn(
-                                 'w-4 h-4 sm:w-5 sm:h-5 shrink-0 transition-transform',
-                                 isActive && 'scale-110'
-                              )}
-                           />
-                           <span
-                              className={cn(
-                                 'text-[11px] font-medium w-full text-center leading-tight',
-                                 isActive && 'font-semibold'
-                              )}>
-                              {item.name === 'Subscriptions' ? 'Plans' : item.name}
-                           </span>
+                        <Link key={href} href={href} aria-current={active ? 'page' : undefined}
+                           onClick={() => setMobileMenuOpen(false)}
+                           className={cn('flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-semibold transition-colors active:bg-orange-100 sm:text-xs',
+                              active ? 'bg-orange-50 text-orange-800' : 'text-stone-600')}>
+                           <Icon size={22} strokeWidth={active ? 2.5 : 1.8} aria-hidden="true" />
+                           {label}
                         </Link>
                      );
                   })}
