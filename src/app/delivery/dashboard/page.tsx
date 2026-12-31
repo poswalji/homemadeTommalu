@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo, useRef } from "react";
+import { mealRoutes, RouteFilter } from '@/components/MealRoutes';
 import { useRouter } from "next/navigation";
 import {Bike, RefreshCw, MapPin, Phone, Package, Utensils, X, AlertTriangle, LogOut, Receipt, Navigation} from "lucide-react";
 
@@ -289,9 +290,10 @@ export default function DeliveryDashboard() {
   const deliveredOrdersCount = slotOrders.filter(o => matchesStatus(o, "delivered")).length;
   const failedOrdersCount = slotOrders.filter(o => matchesStatus(o, "failed")).length;
   const shiftDelivered = allOrders.filter(o => matchesStatus(o, "delivered")).length;
-  const visibleAreas = Object.entries(groupedOrders)
-    .map(([area, orders]) => [area, orders.filter(o => matchesSlot(o) && matchesStatus(o, statusTab))] as const)
-    .filter(([, orders]) => orders.length > 0);
+  const [routeName,setRouteName] = useState('');
+  const routes = mealRoutes(allOrders.filter(o=>matchesSlot(o) && matchesStatus(o,statusTab)));
+  const currentRoute = routes.some(r=>r.name===routeName) ? routeName : '';
+  const visibleAreas = routes.filter(r=>!currentRoute || r.name===currentRoute);
   const emptyTitle = statusTab === "failed" ? "No delivery issues"
     : statusTab === "delivered" ? "No completed deliveries"
     : allOrders.length ? "No active deliveries" : "No Deliveries Assigned";
@@ -365,7 +367,7 @@ export default function DeliveryDashboard() {
               <button key={id} onClick={()=>setStatusTab(id)} aria-pressed={statusTab===id} className={"flex-1 py-3 text-[13px] font-bold border-b-2 "+(statusTab===id?"text-orange-800 border-orange-600":"text-stone-600 border-transparent")}>{label} {n}</button>)}
           </div>
           <div className="flex gap-1 p-1 bg-stone-200/80 rounded-xl">
-            {(["All","lunch","dinner"] as const).map(id=><button key={id} onClick={()=>setSlotFilter(id)} aria-pressed={slotFilter===id} className={"capitalize flex-1 rounded-lg py-2.5 font-semibold text-sm "+(slotFilter===id?"bg-white shadow-sm":"text-stone-600")}>{id==="All"?"All slots":id}</button>)}
+            {(["All","lunch","dinner"] as const).map(id=><button key={id} onClick={()=>{setRouteName("");setSlotFilter(id)}} aria-pressed={slotFilter===id} className={"capitalize flex-1 rounded-lg py-2.5 font-semibold text-sm "+(slotFilter===id?"bg-white shadow-sm":"text-stone-600")}>{id==="All"?"All slots":id}</button>)}
           </div>
           <div className="flex gap-2">
             {(["all","tiffin","daily"] as const).map(id=>{
@@ -380,13 +382,25 @@ export default function DeliveryDashboard() {
           <p className="text-stone-600 text-sm mt-1">No matching {kind==="all"?"stops":kind==="tiffin"?"tiffins":"thali orders"} for {scope}.</p>
           {kind!=="all"||slotFilter!=="All"?<button className="mt-3 p-3 text-orange-800 font-bold" onClick={()=>{setKind("all");setSlotFilter("All")}}>Clear filters</button>:<button className="mt-3 p-3 text-orange-800 font-bold" onClick={handleRefresh}>Refresh list</button>}
         </section>}
-        {visibleAreas.sort(([,a],[,b])=>Math.min(...a.map(o=>o.stopNumber??9999))-Math.min(...b.map(o=>o.stopNumber??9999))).map(([area,orders])=>
-          <section key={area} className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="font-bold break-words min-w-0">{area} · {orders.length} {orders.length===1?"stop":"stops"}</h2>
-              {statusTab==="active"&&orders.every(o=>o.address?.street)&&<a className="flex items-center gap-1 text-orange-800 text-sm font-bold py-2" href={getGoogleMapsRouteUrl(orders)} target="_blank" rel="noopener noreferrer"><Navigation size={15}/>Route</a>}
+        <RouteFilter names={routes.map(r=>r.name)} value={currentRoute} change={setRouteName}/>
+        {visibleAreas.map(({name,rows:orders,stops})=>
+          <section key={name} className="space-y-3">
+            <div className="rounded-2xl bg-stone-900 p-4 text-white">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="min-w-0 break-words font-bold">{name}</h2>
+                {statusTab==="active" && stops.every(([o])=>o.address?.street) &&
+                <a className="flex shrink-0 items-center gap-1 rounded-xl bg-white px-3 py-3 text-sm font-bold text-stone-900"
+                  href={getGoogleMapsRouteUrl(stops.slice(0,4).map(([o])=>o))} target="_blank" rel="noopener noreferrer"><Navigation size={15}/>{stops.length>4?'Next 4':'Route'}</a>}
+              </div>
+              <p className="mt-2 text-sm">{stops.length} {stops.length===1?'stop':'stops'} · {orders.filter(tiffin).length} tiffin · {orders.filter(o=>!tiffin(o)).length} thali orders</p>
+              {statusTab==='active' && <p className="mt-1 text-sm text-orange-200">Collect {money(orders.reduce((sum,o)=>sum+due(o),0))}</p>}
             </div>
-            {orders.sort((a,b)=>(a.stopNumber??9999)-(b.stopNumber??9999)).map(o=>{
+            {stops.map((group,index)=><div key={group[0].id} className="space-y-2">
+              <p className="text-sm font-bold text-stone-800">
+                {statusTab==='active' && index===0 && <span className="mr-2 rounded-full bg-orange-700 px-3 py-1 text-xs text-white">Next</span>}
+                Stop {group[0].stopNumber} {group.length>1 && ' · '+group.length+' deliveries here'}
+              </p>
+              {group.map(o=>{
               const sub=tiffin(o), cash=due(o), map=getGoogleMapsUrl(o);
               const started=["picked_up","outfordelivery","out_for_delivery"].includes(o.status.toLowerCase());
               const phone=(o.phone||"").replace(/[^+0-9]/g,"");
@@ -396,7 +410,7 @@ export default function DeliveryDashboard() {
               return <article key={o.id} className="bg-white rounded-2xl border border-stone-200 overflow-hidden shadow-sm break-words">
                 <div className={"flex justify-between items-center gap-2 px-4 py-3 text-sm font-bold "+(sub?"bg-teal-100 text-teal-950":"bg-orange-100 text-orange-950")}>
                   <span className="flex items-center gap-2">{sub?<Package size={18}/>:<Utensils size={18}/>}{sub?"Tiffin plan":"Thali order"} · {slot}</span>
-                  {o.stopNumber&&<span className="text-xs">Stop {o.stopNumber}</span>}
+
                 </div>
                 <div className="p-4 space-y-3">
                   <div>
@@ -429,6 +443,7 @@ export default function DeliveryDashboard() {
                 </div>
               </article>
             })}
+            </div>)}
           </section>)}
       </main>
       {/* 5. CASH HANDOVER / SHIFT BREAKDOWN MODAL */}

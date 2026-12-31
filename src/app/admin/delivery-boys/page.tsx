@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useMemo, useEffect } from 'react';
+import { ArrangeRoute, mealRoutes, RouteFilter } from '@/components/MealRoutes';
 import apiClient, { handleApiError } from '@/lib/axios';
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -130,7 +131,7 @@ export default function DeliveryManagementPage() {
   // -------------------------------------------------------------
   // 1. FILTER & SEARCH STATES
   // -------------------------------------------------------------
-  const [selectedTab, setSelectedTab] = useState('all_deliveries');
+  const [selectedTab, setSelectedTab] = useState('area_dispatch');
   const [selectedDate, setSelectedDate] = useState(() => todayIST());
   const [searchQuery, setSearchQuery] = useState('');
   const [areaFilter, setAreaFilter] = useState('all');
@@ -202,6 +203,7 @@ export default function DeliveryManagementPage() {
   }, [searchQuery]);
   useEffect(() => {
     setPage(1);
+    setRouteName('');
   }, [selectedDate, areaFilter, slotFilter, assignedFilter, riderFilter, statusFilter, search, selectedTab]);
   useEffect(() => {
     setSelectedDeliveryIds([]);
@@ -335,15 +337,15 @@ export default function DeliveryManagementPage() {
   }, [performanceResponse]);
 
   // Area-wise grouping for Area Dispatch Tab
-  const groupedByArea = useMemo(() => {
-    const map = new Map<string, UnifiedDeliveryItem[]>();
-    rawDeliveries.forEach((d) => {
-      const a = d.area || 'Area Not Assigned';
-      if (!map.has(a)) map.set(a, []);
-      map.get(a)!.push(d);
-    });
-    return Array.from(map.entries()).sort((a, b) => b[1].length - a[1].length);
-  }, [rawDeliveries]);
+  const [routeName, setRouteName] = useState('');
+  const routes = mealRoutes(rawDeliveries);
+  const currentRoute = routes.some(r=>r.name===routeName) ? routeName : '';
+  const visibleRoutes = routes.filter(r=>!currentRoute || r.name===currentRoute);
+  const visibleRows = selectedTab==='area_dispatch' ? visibleRoutes.flatMap(r=>r.rows) : rawDeliveries;
+  const changeRoute = (name:string) => {
+    setSelectedDeliveryIds([]);
+    setRouteName(name);
+  };
 
   // Selected delivery objects
   const selectedDeliveries = useMemo(() => {
@@ -686,6 +688,7 @@ export default function DeliveryManagementPage() {
   const titleDate = format(date, 'EEE, d MMM yyyy');
   const filterCount = [areaFilter, assignedFilter, statusFilter, riderFilter].filter((x) => x !== 'all').length;
   const reset = () => {
+    setRouteName('');
     setSearchQuery('');
     setSearch('');
     setSlotFilter('all');
@@ -729,7 +732,7 @@ export default function DeliveryManagementPage() {
   const showArea = (area: string) => {
     reset();
     setAreaFilter(area);
-    setSelectedTab('all_deliveries');
+    setSelectedTab('area_dispatch');
   };
   const openAreaChange = (d: UnifiedDeliveryItem) => {
     setTargetDeliveryForArea(d);
@@ -791,7 +794,7 @@ export default function DeliveryManagementPage() {
                 <span className="min-w-0">
                   <span className="block text-stone-500">{d.orderNumber}</span>
                   <span className="flex flex-wrap items-center gap-1 capitalize">
-                    {d.deliveryType === 'daily' ? 'Order' : 'Tiffin'} ·{' '}
+                    {d.deliveryType === 'daily' ? 'Thali' : 'Tiffin'} ·{' '}
                     {d.timeSlot === 'lunch' ? (
                       <Sun size={14} className="text-orange-700" />
                     ) : d.timeSlot === 'dinner' ? (
@@ -844,7 +847,7 @@ export default function DeliveryManagementPage() {
                 <Bike className="shrink-0" size={17} />
                 {d.riderName || (d.assignedTo ? 'Assigned' : 'Unassigned')}
               </span>
-              {active ? (
+              {selectedTab==='area_dispatch' ? null : active ? (
                 <label className="flex shrink-0 whitespace-nowrap items-center gap-2 text-xs font-bold text-stone-600">
                   Stop
                   <input
@@ -946,7 +949,7 @@ export default function DeliveryManagementPage() {
           )}
         </div>
       </header>
-      {segments(dispatch ? 'all_deliveries' : selectedTab, setSelectedTab, [
+      {segments(dispatch ? 'all_deliveries' : selectedTab, (tab) => setSelectedTab(tab === 'all_deliveries' ? 'area_dispatch' : tab), [
         ['all_deliveries', 'Dispatch'],
         ['riders', 'Riders'],
         ['clusters', 'Areas'],
@@ -1001,7 +1004,7 @@ export default function DeliveryManagementPage() {
                   className="rounded-xl p-1.5 text-left hover:bg-white/10"
                   onClick={() => {
                     reset();
-                    setSelectedTab('all_deliveries');
+                    setSelectedTab('area_dispatch');
                     if (k === 'unassigned') setAssignedFilter(k);
                     if (k === 'delivered') setStatusFilter(k);
                   }}
@@ -1097,7 +1100,7 @@ export default function DeliveryManagementPage() {
             ['all_deliveries', 'All'],
             ['daily_orders', 'Orders'],
             ['tiffin_deliveries', 'Tiffins'],
-            ['area_dispatch', 'By area'],
+            ['area_dispatch', 'Routes'],
           ])}
           {(filterCount > 0 || searchQuery || slotFilter !== 'all') && (
             <div className="flex items-center justify-between gap-1 rounded-xl bg-orange-50 px-3 text-xs font-bold capitalize text-orange-900">
@@ -1127,12 +1130,13 @@ export default function DeliveryManagementPage() {
             </p>
           ) : (
             <>
+              {selectedTab==='area_dispatch' && <RouteFilter names={routes.map(r=>r.name)} value={currentRoute} change={changeRoute}/>}
               <div className="flex min-h-11 items-center justify-between gap-1">
                 <h2 className="font-bold">
                   {pages > 1 ? rawDeliveries.length + ' of ' : ''}
-                  {total} {total === 1 ? 'delivery' : 'deliveries'}
+                  {currentRoute ? visibleRows.length : total} {(currentRoute ? visibleRows.length : total) === 1 ? 'delivery' : 'deliveries'}
                 </h2>
-                {choose(rawDeliveries)}
+                {selectedTab !== 'area_dispatch' && choose(visibleRows)}
               </div>
               {!rawDeliveries.length ? (
                 <div className={panel + ' py-8 text-center text-stone-600'}>
@@ -1141,31 +1145,35 @@ export default function DeliveryManagementPage() {
               ) : selectedTab !== 'area_dispatch' ? (
                 deliveryCards(rawDeliveries)
               ) : (
-                groupedByArea.map(([name, rows]) => (
-                  <section key={name} className="space-y-3 rounded-2xl bg-stone-200/60 p-2">
-                    <h2 className="break-words px-1 pt-1 text-base font-bold">
-                      {name} · {rows.length}
-                    </h2>
-                    <p className="px-1 text-xs">
-                      {rows.filter((d) => d.deliveryType === 'daily').length} orders ·{' '}
-                      {rows.filter((d) => d.deliveryType === 'tiffin').length} tiffins ·{' '}
-                      {rows.filter((d) => eligible(d) && !d.assignedTo).length} unassigned
+                visibleRoutes.map(({name, rows, stops}) => {
+                  const open = stops.map(group=>group.filter(d=>eligible(d) && d.status!=='failed')).filter(group=>group.length);
+                  const pending = open.flat();
+                  const done = rows.filter(d=>!eligible(d) || d.status==='failed');
+                  const editable = pages===1 && !search && [riderFilter,assignedFilter,statusFilter].every(f=>f==='all');
+                  return <section key={name} className="space-y-3 rounded-2xl bg-stone-200/60 p-2">
+                    <h2 className="break-words px-1 pt-1 text-base font-bold">{name} · {open.length} open stops</h2>
+                    <p className="px-1 text-sm">
+                      {pending.filter(d=>d.deliveryType==='tiffin').length} tiffin · {pending.filter(d=>d.deliveryType==='daily').length} thali orders · {pending.filter(d=>!d.assignedTo).length} unassigned
                     </p>
-                    {rows.some(eligible) && (
-                      <div className="flex items-center justify-between gap-1">
-                        {choose(rows)}
-                        <button
-                          className={primary}
-                          disabled={blocked}
-                          onClick={() => handleOpenBulkAssignModal(rows)}
-                        >
-                          Assign {rows.filter(eligible).length} stops
-                        </button>
-                      </div>
-                    )}
-                    {deliveryCards(rows)}
-                  </section>
-                ))
+                    {pending.length>0 && <div className="flex items-center justify-between gap-1">
+                      {choose(pending)}
+                      <button className={primary} disabled={blocked} onClick={()=>handleOpenBulkAssignModal(pending)}>Assign rider</button>
+                    </div>}
+                    {editable ? <ArrangeRoute
+                      key={selectedDate+JSON.stringify(pending.map(d=>[d.id,d.deliverySequence,d.stopNumber,d.deliveryAddress?.street]))}
+                      stops={open} busy={blocked || isDispatchFetching}
+                      save={groups=>updateSequenceMutation.mutateAsync(groups.flatMap((group,i)=>group.map(d=>({
+                        id:d.id, sourceModel:d.sourceModel, deliverySequence:i+1
+                      }))))}/> : pending.length>0 && <p className="text-xs">Show the full route to arrange stops.</p>}
+                    {open.map(group=><div key={group[0].id} className="space-y-2">
+                      <p className="px-1 text-xs font-bold text-orange-900">Stop {group[0].stopNumber} · {group.length} {group.length===1?'delivery':'deliveries'}</p>
+                      {deliveryCards(group)}
+                    </div>)}
+                    {!!done.length && <details><summary className="cursor-pointer p-3 text-sm font-bold">
+                      Completed &amp; issues · {done.length} ({done.filter(d=>d.status==='failed').length} failed)
+                    </summary>{deliveryCards(done)}</details>}
+                  </section>;
+                })
               )}
               {(pages > 1 || page > 1) && (
                 <div className="flex items-center justify-between">

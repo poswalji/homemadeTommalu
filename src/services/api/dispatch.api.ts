@@ -32,6 +32,7 @@ export interface UnifiedDeliveryItem {
   createdAt: string;
   deliveryDate: string;
   failureReason?: string;
+  stopNumber?: number;
   deliverySequence?: number;
   sourceModel: 'Order' | 'HomemadeFoodOrder' | 'DailyDelivery';
 }
