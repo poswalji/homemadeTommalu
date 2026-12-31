@@ -1,5 +1,6 @@
 "use client";
 
+import {usePathname} from "next/navigation";
 import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
 import { getTodayMenu } from "@/services/homemadeService";
 
@@ -249,7 +250,10 @@ export function HomemadeProvider({ children }: { children: ReactNode }) {
         }
     };
 
+    const path=usePathname() || '/';
+    const needsMenu=!['/admin','/delivery'].some(p=>path===p||path.startsWith(p+'/'));
     useEffect(() => {
+        if(!needsMenu)return;
         void fetchMenu();
         let last=Date.now();
         const refresh=()=>{
@@ -268,7 +272,7 @@ export function HomemadeProvider({ children }: { children: ReactNode }) {
             clearInterval(timer);
             document.removeEventListener('visibilitychange',refresh);
         };
-    }, []);
+    }, [needsMenu]);
 
     const hourIST=new Date(Date.now()+19800000).getUTCHours();
     const preferDinner=hourIST>=15;

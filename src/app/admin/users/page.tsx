@@ -35,7 +35,6 @@ import {
   Shield,
   Bike,
   Utensils,
-  Store,
   RefreshCw,
   Coins,
   MapPin,
@@ -199,9 +198,8 @@ export default function AdminUsersPage() {
     const customers = usersList.filter((u) => u.role === 'customer').length;
     const delivery = usersList.filter((u) => u.role === 'delivery').length;
     const admins = usersList.filter((u) => u.role === 'admin').length;
-    const storeOwners = usersList.filter((u) => u.role === 'storeOwner').length;
     const suspended = usersList.filter((u) => u.status === 'suspended').length;
-    return { customers, delivery, admins, storeOwners, suspended };
+    return { customers, delivery, admins, suspended };
   }, [usersList]);
 
   // Handle Copy text to clipboard
@@ -458,22 +456,22 @@ export default function AdminUsersPage() {
           </CardContent>
         </Card>
 
-        {/* Admins & Stores */}
+        {/* Admins */}
         <Card className="border-stone-200/80 shadow-xs hover:shadow-md transition-shadow">
           <CardContent className="p-4 sm:p-5">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold text-stone-500 uppercase tracking-wider">
-                Admins & Staff
+                Admins
               </span>
               <span className="p-2 bg-purple-50 text-purple-600 rounded-xl">
                 <Shield className="w-4 h-4" />
               </span>
             </div>
             <div className="text-2xl sm:text-3xl font-black text-purple-600">
-              {isLoading ? '...' : stats.admins + stats.storeOwners}
+              {isLoading ? '...' : stats.admins}
             </div>
             <p className="text-xs text-purple-700 font-medium mt-1">
-              {stats.admins} Admins, {stats.storeOwners} Stores
+              Tommalu administrators
             </p>
           </CardContent>
         </Card>
@@ -575,7 +573,6 @@ export default function AdminUsersPage() {
               { id: 'customer', label: 'Customers', icon: Utensils, count: stats.customers },
               { id: 'delivery', label: 'Delivery Riders', icon: Bike, count: stats.delivery },
               { id: 'admin', label: 'Admins', icon: Shield, count: stats.admins },
-              { id: 'storeOwner', label: 'Store Owners', icon: Store, count: stats.storeOwners },
             ].map((tab) => {
               const Icon = tab.icon;
               const isActive = roleFilter === tab.id;
@@ -783,11 +780,6 @@ export default function AdminUsersPage() {
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.8 rounded-full text-xs font-bold bg-amber-100 text-amber-800 border border-amber-200">
                                 <Bike className="w-3 h-3" />
                                 Delivery Rider
-                              </span>
-                            ) : user.role === 'storeOwner' ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-0.8 rounded-full text-xs font-bold bg-blue-100 text-blue-800 border border-blue-200">
-                                <Store className="w-3 h-3" />
-                                Store Owner
                               </span>
                             ) : (
                               <span className="inline-flex items-center gap-1 px-2.5 py-0.8 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800 border border-emerald-200">
@@ -1332,7 +1324,6 @@ export default function AdminUsersPage() {
                   >
                     <option value="customer">Customer</option>
                     <option value="delivery">Delivery Rider</option>
-                    <option value="storeOwner">Store Owner</option>
                     <option value="admin">Admin</option>
                   </select>
                 </div>
@@ -1448,7 +1439,6 @@ export default function AdminUsersPage() {
                   >
                     <option value="customer">Customer</option>
                     <option value="delivery">Delivery Rider</option>
-                    <option value="storeOwner">Store Owner</option>
                     <option value="admin">Admin</option>
                   </select>
                 </div>

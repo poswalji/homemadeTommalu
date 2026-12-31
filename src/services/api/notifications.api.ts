@@ -104,7 +104,6 @@ export const notificationsApi = {
     data: {
       totalUsers: number;
       totalCustomers: number;
-      totalStoreOwners: number;
       usersWithPush: number;
     };
   }> => {

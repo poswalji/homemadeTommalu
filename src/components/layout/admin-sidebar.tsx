@@ -28,13 +28,13 @@ const adminNavItems = [
   { name: 'Orders', href: '/admin/orders', icon: ShoppingBag },
   { name: 'Homemade Food', href: '/admin/homemade-food', icon: ChefHat },
   { name: 'Subscriptions', href: '/admin/subscriptions', icon: CreditCard },
-  { name: 'Delivery Boys', href: '/admin/delivery-boys', icon: Bike },
-  { name: 'Kitchen & Inventory', href: '/admin/inventory', icon: Boxes },
-  { name: 'Analytics', href: '/admin/analytics', icon: ChartBar },
+  { name: 'Delivery partners', href: '/admin/delivery-boys', icon: Bike },
+  { name: 'Kitchen stock', href: '/admin/inventory', icon: Boxes },
+  { name: 'Sales & collections', href: '/admin/analytics', icon: ChartBar },
   { name: 'Users', href: '/admin/users', icon: Users },
   { name: 'Offers & Coupons', href: '/admin/promotions', icon: Tag },
   { name: 'Referrals & Rewards', href: '/admin/referrals', icon: Tag },
-  { name: 'Push Notifications', href: '/admin/notifications', icon: Bell },
+  { name: 'Notifications', href: '/admin/notifications', icon: Bell },
   { name: 'Disputes', href: '/admin/disputes', icon: Ticket },
 ];
 
@@ -86,7 +86,7 @@ export function AdminSidebar({ isOpen, onClose }: AdminSidebarProps) {
           return (
             <Link
               key={href}
-              href={href}
+              href={href} prefetch={false}
               onClick={onClose}
               aria-current={current ? 'page' : undefined}
               className={cn(
