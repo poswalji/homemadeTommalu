@@ -1,6 +1,7 @@
 'use client';
 
 import { dateInput } from "@/components/admin/homemade/subscription-ui";
+import {SubscriptionDates,dateIssue,serviceDays} from './SubscriptionDates';
 import React, { useState, useEffect } from 'react';
 import {
   Dialog,
@@ -58,7 +59,7 @@ export function EditFullSubscriptionModal({
 
   const [planType, setPlanType] = useState<'lunch' | 'dinner' | 'both'>('lunch');
   const [planName, setPlanName] = useState('');
-  const [duration, setDuration] = useState<number>(30);
+
   const [startDate, setStartDate] = useState<string>('');
   const [endDate, setEndDate] = useState<string>('');
   const [price, setPrice] = useState<number | string>('');
@@ -80,7 +81,7 @@ export function EditFullSubscriptionModal({
 
       setPlanType(subscription.planType || 'lunch');
       setPlanName(subscription.planName || '');
-      setDuration(subscription.duration || 30);
+
 
       const sDate = dateInput(subscription.startDate);
       const eDate = dateInput(subscription.endDate);
@@ -96,24 +97,11 @@ export function EditFullSubscriptionModal({
     }
   }, [subscription, isOpen]);
 
-  // Handle changing start date or duration auto-updating end date
-  const handleDurationChange = (newDur: number) => {
-    setDuration(newDur);
-    if (startDate) {
-      const s = new Date(startDate);
-      s.setUTCDate(s.getUTCDate() + newDur - 1);
-      setEndDate(s.toISOString().split('T')[0]);
-    }
-  };
-
-  const handleStartDateChange = (newStart: string) => {
-    setStartDate(newStart);
-    if (newStart && duration) {
-      const s = new Date(newStart);
-      s.setUTCDate(s.getUTCDate() + duration - 1);
-      setEndDate(s.toISOString().split('T')[0]);
-    }
-  };
+  const leave=subscription?.pausedDaysUsed||0;
+  const unavailable=(subscription?.pauseRequests||[]).filter((r:any)=>r.status!=='rejected').map((r:any)=>dateInput(r.date));
+  const duration=serviceDays(startDate,endDate,leave);
+  const issue=dateIssue(startDate,endDate,leave,unavailable);
+  const [error,setError]=useState('');
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -122,8 +110,8 @@ export function EditFullSubscriptionModal({
       toast.error('Enter the agreed price');
       return;
     }
-    if (!startDate || !endDate || endDate < startDate) {
-      toast.error('Check the start and end dates');
+    if (issue) {
+      toast.error(issue);
       return;
     }
     if (!customerName.trim()) {
@@ -143,6 +131,7 @@ export function EditFullSubscriptionModal({
     }
 
     try {
+      setError('');
       setLoading(true);
 
       const payload = {
@@ -167,19 +156,13 @@ export function EditFullSubscriptionModal({
         adminNotes: adminNotes.trim(),
       };
 
-      await subscriptionApi.updateSubscriptionDetails(subscription._id, payload);
-
-      toast.success('Subscription Updated Successfully!', {
-        description: `Changes saved for ${customerName}. Schedules and inventory synchronized.`,
-      });
-
+      const result=await subscriptionApi.updateSubscriptionDetails(subscription._id, payload);
+      if(result.deliveryWarning)toast.warning(result.deliveryWarning);
+      else toast.success('Subscription updated');
       onSuccess();
       onClose();
     } catch (err: any) {
-      console.error('Update subscription error:', err);
-      toast.error(
-        err?.response?.data?.message || 'Failed to update subscription. Please check fields.'
-      );
+      setError(err.response?.data?.error?.message||err.response?.data?.message||'Could not save. Check your connection and retry.');
     } finally {
       setLoading(false);
     }
@@ -359,58 +342,8 @@ export function EditFullSubscriptionModal({
                 </div>
               </div>
 
-              {/* Duration Presets */}
-              <div>
-                <Label className="text-xs font-bold text-stone-700 mb-1.5 block">Duration (Days)</Label>
-                <div className="flex flex-wrap items-center gap-2">
-                  {[7, 15, 30].map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      onClick={() => handleDurationChange(d)}
-                      className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-all ${
-                        duration === d
-                          ? 'bg-stone-900 text-white border-stone-900'
-                          : 'bg-stone-100 text-stone-700 border-stone-200 hover:bg-stone-200'
-                      }`}
-                    >
-                      {d} Days
-                    </button>
-                  ))}
-                  <Input
-                    type="number"
-                    value={duration}
-                    onChange={(e) => handleDurationChange(Number(e.target.value) || 1)}
-                    className="w-20 text-xs font-bold font-mono h-8"
-                    min={1}
-                  />
-                  <span className="text-xs text-stone-500">days total</span>
-                </div>
-              </div>
-
-              {/* Start Date and End Date Pickers */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div>
-                  <Label className="text-xs font-bold text-stone-700">Start Date</Label>
-                  <Input
-                    type="date"
-                    value={startDate}
-                    onChange={(e) => handleStartDateChange(e.target.value)}
-                    className="text-xs mt-1 font-mono"
-                    required
-                  />
-                </div>
-                <div>
-                  <Label className="text-xs font-bold text-stone-700">End Date</Label>
-                  <Input
-                    type="date"
-                    value={endDate}
-                    onChange={(e) => setEndDate(e.target.value)}
-                    className="text-xs mt-1 font-mono"
-                    required
-                  />
-                </div>
-              </div>
+              <SubscriptionDates start={startDate} end={endDate} leave={leave} unavailable={unavailable}
+                onChange={(a,b)=>{setStartDate(a);setEndDate(b);setError('');}}/>
             </div>
 
             {/* 3. Tiffin Quantity, Roti Preference, and Price */}
@@ -491,6 +424,7 @@ export function EditFullSubscriptionModal({
 
           {/* Footer Actions */}
           <DialogFooter className="p-4 bg-stone-50 border-t border-stone-200 sticky bottom-0 z-10 flex flex-row flex-wrap items-center justify-between sm:justify-between gap-2">
+            {error&&<p role="alert" className="w-full text-sm text-red-700">{error}</p>}
             <Button
               type="button"
               variant="outline"
@@ -503,7 +437,7 @@ export function EditFullSubscriptionModal({
 
             <Button
               type="submit"
-              disabled={loading}
+              disabled={loading||!!issue}
               className="bg-emerald-600 hover:bg-emerald-700 text-white font-black text-sm px-5 shadow-sm flex items-center gap-2 cursor-pointer"
             >
               {loading ? (
