@@ -204,7 +204,7 @@ export default function PublicOrderTrackingPage() {
           <div className="mb-6">
             <p className="text-sm text-gray-600 mb-1">Order Date</p>
             <p className="font-medium">
-              {new Date(order.createdAt).toLocaleDateString('en-IN', {
+              {new Date(order.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata',
                 year: 'numeric',
                 month: 'long',
                 day: 'numeric',
