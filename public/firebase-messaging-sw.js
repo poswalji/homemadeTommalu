@@ -1,3 +1,25 @@
+// Register before Firebase so a background click opens the exact review,
+// even if an unrelated Tommalu tab is already running.
+self.addEventListener('notificationclick', event => {
+  const raw = event.notification.data;
+  const data = raw?.FCM_MSG?.data || raw;
+  if (!['review_created', 'review_replied'].includes(data?.type)) return;
+  event.stopImmediatePropagation();
+  event.notification.close();
+  const page = data.type === 'review_created' ? '/admin/reviews' : '/customer/reviews';
+  const target = new URL(page, self.location.origin);
+  if (/^[a-f0-9]{24}$/i.test(data.reviewId)) {
+    target.searchParams.set('reviewId', data.reviewId);
+    if (/^[a-f0-9]{24}$/i.test(data.notificationId)) target.searchParams.set('notice', data.notificationId);
+  }
+  event.waitUntil((async () => {
+    const tabs = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    const existing = tabs.find(tab => tab.url === target.href);
+    if (existing) return existing.focus();
+    return self.clients.openWindow(target.href);
+  })());
+});
+
 // firebase-messaging-sw.js
 importScripts('https://www.gstatic.com/firebasejs/10.8.0/firebase-app-compat.js');
 importScripts('https://www.gstatic.com/firebasejs/10.8.0/firebase-messaging-compat.js');

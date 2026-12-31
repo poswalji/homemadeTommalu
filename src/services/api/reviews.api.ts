@@ -81,6 +81,7 @@ export interface PaginatedResponse<T> {
 
 export type AdminReply = { text: string; repliedAt: string };
 export type AdminReviewFilters = {
+  reviewId?: string;
   rating?: number;
   reply?: 'pending' | 'replied';
   status?: string;
@@ -137,6 +138,7 @@ export const reviewsApi = {
 
   // Get user's reviews
   getMyReviews: async (params?: {
+    reviewId?: string;
     orderId?: string;
     page?: number;
     limit?: number;

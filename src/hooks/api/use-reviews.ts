@@ -18,7 +18,7 @@ export const useStoreReviews = (storeId: string, params?: {
 };
 
 // Get user reviews
-export const useMyReviews = (params?: {orderId?: string; page?: number; limit?: number}, enabled=true) => {
+export const useMyReviews = (params?: {orderId?: string; reviewId?: string; page?: number; limit?: number}, enabled=true) => {
   const { user, isAuthenticated } = useAuth();
   return useQuery({
     queryKey: [...reviewKeys.user(), user?._id || user?.id, params],

@@ -3,15 +3,19 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Bell, BellRing, CheckCheck, ChevronRight, CookingPot, PackageCheck, ShoppingBag, Truck, X, Trash2 } from 'lucide-react';
+import { Bell, BellRing, CheckCheck, ChevronRight, CookingPot, MessageSquareText, PackageCheck, ShoppingBag, Truck, X, Trash2 } from 'lucide-react';
 import { formatDistanceToNow } from 'date-fns';
 import { toast } from 'sonner';
 import { useAuth } from '@/providers/auth-provider';
 import { usePushNotifications } from '@/hooks/use-push-notifications';
 import { notificationsApi, type Notification as Notice } from '@/services/api/notifications.api';
+import { reviewPath } from '@/lib/review-alert';
 import { orderPath } from '@/lib/order-alert';
 
 function destination(n: Notice, admin: boolean) {
+  if (n.type === 'review_created' || n.type === 'review_replied') {
+    return reviewPath(n.type, n.metadata?.reviewId || n.relatedId, n.id);
+  }
   if (n.type.startsWith('order_') || n.relatedModel === 'Order') {
     return admin ? '/admin/orders' : orderPath(n.metadata?.orderId || n.relatedId);
   }
@@ -21,6 +25,7 @@ function destination(n: Notice, admin: boolean) {
 
 export function NotificationBell() {
   const { user } = useAuth();
+  const admin = user?.role === 'admin';
   const account = user?._id || user?.id;
   const { permission, requestPermission, isRegistering, supported } = usePushNotifications();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -55,7 +60,7 @@ export function NotificationBell() {
 
   const close = () => dialog.current?.close();
   async function update(action: 'read' | 'all' | 'clear', id?: string) {
-    if (action === 'clear' && !window.confirm('Delete all your notifications? Orders will stay in My Orders.')) return;
+    if (action === 'clear' && !window.confirm('Clear all notifications? Your orders and reviews will stay available.')) return;
     setBusy(true);
     try {
       if (action === 'clear') await notificationsApi.deleteAll();
@@ -100,12 +105,12 @@ export function NotificationBell() {
               <p className="mt-1 text-stone-700">{!supported || permission === null
                 ? 'Updates stay here. On iPhone, add Tommalu to your Home Screen and open it from there.'
                 : permission === 'denied' ? 'Allow notifications in your browser or phone settings, then reopen Tommalu.'
-                : failed ? 'Could not connect this device. Try again.' : 'Get order confirmations and delivery updates even when Tommalu is closed.'}</p>
+                : failed ? 'Could not connect this device. Try again.' : admin ? 'Get new orders and customer review alerts on this device.' : 'Get order updates and replies to your reviews on this device.'}</p>
               {supported && permission !== null && permission !== 'denied' && <button type="button" disabled={isRegistering}
                 onClick={async () => {
                   const token = await requestPermission();
                   setFailed(!token);
-                  if (token) toast.success('Order alerts enabled');
+                  if (token) toast.success('Alerts enabled');
                 }} className={button+' mt-2 bg-orange-700 text-white'}>{isRegistering ? 'Connecting…' : failed ? 'Retry' : 'Enable alerts'}</button>}
             </div>}
             {inbox.isError && <button className={button+' m-3 text-red-700'} onClick={() => inbox.refetch()}>Could not load alerts · Retry</button>}
@@ -113,13 +118,14 @@ export function NotificationBell() {
               <div className="px-6 py-10 text-center">
                 <ShoppingBag className="mx-auto mb-3 text-orange-700"/>
                 <h3 className="font-bold">No updates yet</h3>
-                <p className="mt-2 text-sm text-stone-600">Your order confirmation and delivery progress will appear here.</p>
-                <Link href="/customer/orders" onClick={close} className={button+' mt-3 bg-orange-50 text-orange-900'}>My Orders</Link>
+                <p className="mt-2 text-sm text-stone-600">{admin ? 'New orders and customer reviews will appear here.' : 'Order updates and replies to your reviews will appear here.'}</p>
+                <Link href={admin ? '/admin/orders' : '/customer/orders'} onClick={close} className={button+' mt-3 bg-orange-50 text-orange-900'}>{admin ? 'Orders' : 'My Orders'}</Link>
               </div> : entries.map(n => {
                 const href = destination(n, user?.role === 'admin');
                 const order = n.type.startsWith('order_') || n.relatedModel === 'Order';
                 const stage = String(n.metadata?.status || n.title).toLowerCase();
-                const Icon = /delivered|confirmed/.test(stage) ? PackageCheck : /delivery|picked/.test(stage) ? Truck : /prepar/.test(stage) ? CookingPot : order ? ShoppingBag : Bell;
+                const review = n.type === 'review_created' || n.type === 'review_replied';
+                const Icon = review ? MessageSquareText : /delivered|confirmed/.test(stage) ? PackageCheck : /delivery|picked/.test(stage) ? Truck : /prepar/.test(stage) ? CookingPot : order ? ShoppingBag : Bell;
                 const date = new Date(n.createdAt);
                 const contents = <>
                   <span className={'grid size-10 shrink-0 place-items-center rounded-2xl '+(n.read ? 'bg-stone-100 text-stone-600' : 'bg-orange-100 text-orange-800')}><Icon size={20}/></span>
@@ -128,14 +134,14 @@ export function NotificationBell() {
                     <span className="mt-1 block text-sm leading-5 text-stone-700">{n.message}</span>
                     <span className="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs text-stone-500">
                       {Number.isFinite(+date) && <time dateTime={date.toISOString()}>{formatDistanceToNow(date,{addSuffix:true})}</time>}
-                      {href && <span className="inline-flex items-center font-bold text-orange-800">{order ? 'View order' : 'View'}<ChevronRight size={14}/></span>}
+                      {href && <span className="inline-flex items-center font-bold text-orange-800">{review ? 'View review' : order ? 'View order' : 'View'}<ChevronRight size={14}/></span>}
                     </span>
                   </span>
                   {!n.read && <span aria-label="Unread" className="mt-1.5 size-2 shrink-0 rounded-full bg-orange-600"/>}
                 </>;
                 const style = 'flex w-full gap-3 border-b border-stone-100 px-4 py-4 text-left hover:bg-stone-50 '+(n.read ? 'bg-white' : 'bg-orange-50/60');
                 const mark = () => { if (!n.read) void update('read', n.id); };
-                return href ? <Link prefetch={false} className={style} key={n.id} href={href} onClick={() => {mark(); close();}}>{contents}</Link>
+                return href ? <Link prefetch={false} className={style} key={n.id} href={href} onClick={() => {if (!review) mark(); close();}}>{contents}</Link>
                   : <button type="button" className={style} key={n.id} onClick={mark}>{contents}</button>;
               })}
             {entries.length > 0 && <div className="flex flex-wrap justify-between p-3">

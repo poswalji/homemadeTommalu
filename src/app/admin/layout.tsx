@@ -1,35 +1,55 @@
 'use client';
 
+import { NotificationBell } from '@/components/layout/notification-bell';
 import { AdminSidebar } from '@/components/layout/admin-sidebar';
 import Link from 'next/link';
 import { Menu } from 'lucide-react';
 import { useAuthMe } from '@/hooks/api';
 import { useRouter, usePathname } from 'next/navigation';
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useSyncExternalStore } from 'react';
 
 import { AdminRealtimeListener } from '@/components/admin/admin-realtime-listener';
+
+const subscribe = () => () => {};
+
+function AdminNavigation() {
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const closeMenu = useCallback(() => setSidebarOpen(false), []);
+  return (
+    <>
+      <AdminSidebar isOpen={sidebarOpen} onClose={closeMenu} />
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-stone-200 bg-white px-2 md:fixed md:left-[12.5rem] md:top-1 md:z-40 md:h-auto md:border-0 md:p-0">
+        <button
+          type="button"
+          aria-label="Open admin menu"
+          aria-expanded={sidebarOpen}
+          onClick={() => setSidebarOpen(true)}
+          className="grid size-11 place-items-center rounded-xl hover:bg-stone-100 md:hidden"
+        >
+          <Menu size={21} />
+        </button>
+        <Link href="/admin" aria-label="Back to dashboard" className="text-lg font-black tracking-tight text-orange-700 md:hidden">
+          Tommalu <span className="text-sm font-semibold text-stone-600">Admin</span>
+        </Link>
+        <div className="ml-auto"><NotificationBell /></div>
+      </header>
+    </>
+  );
+}
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { data: authData, isLoading } = useAuthMe();
   const router = useRouter();
   const pathname = usePathname();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-
-  const closeMenu = useCallback(() => setSidebarOpen(false), []);
-  useEffect(closeMenu, [pathname, closeMenu]);
-
-  const [isMounted, setIsMounted] = useState(false);
-
-  useEffect(() => {
-    setIsMounted(true);
-  }, []);
+  const isMounted = useSyncExternalStore(subscribe, () => true, () => false);
 
   useEffect(() => {
     // Don't redirect if we are on the admin login page
     if (pathname === '/admin/login') return;
 
     if (!isLoading && (!authData?.user || authData.user.role !== 'admin')) {
-      router.push('/admin/login'); // Redirect to ADMIN login, not generic login
+      const returnUrl = pathname === '/admin/reviews' ? '?returnUrl=' + encodeURIComponent(pathname + window.location.search) : '';
+      router.replace('/admin/login' + returnUrl);
     }
   }, [authData, isLoading, router, pathname]);
 
@@ -57,21 +77,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <div className="min-h-dvh bg-[#f8f8f6] text-stone-900">
-      <AdminSidebar isOpen={sidebarOpen} onClose={closeMenu} />
-      <header className="sticky top-0 z-30 flex h-14 items-center gap-2 border-b border-stone-200 bg-white px-2 md:hidden">
-        <button
-          type="button"
-          aria-label="Open admin menu"
-          aria-expanded={sidebarOpen}
-          onClick={() => setSidebarOpen(true)}
-          className="grid size-11 place-items-center rounded-xl hover:bg-stone-100"
-        >
-          <Menu size={21} />
-        </button>
-        <Link href="/admin" aria-label="Back to dashboard" className="text-lg font-black tracking-tight text-orange-700">
-          Tommalu <span className="text-sm font-semibold text-stone-600">Admin</span>
-        </Link>
-      </header>
+      <AdminNavigation key={pathname} />
       <main className="relative min-w-0 px-3 py-4 sm:p-5 md:ml-64 lg:p-7">
         <AdminRealtimeListener />
         {children}

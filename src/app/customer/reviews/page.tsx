@@ -1,6 +1,8 @@
 'use client';
 
 import { useState } from 'react';
+import { useSearchParams } from 'next/navigation';
+import { useReviewNotice } from '@/hooks/use-review-notice';
 import { orderReference } from '@/lib/order-reference';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useMyReviews, useUpdateReview } from '@/hooks/api';
@@ -19,6 +21,11 @@ import { Spinner } from '@/components/ui/spinner';
 import { toast } from 'sonner';
 
 export default function CustomerReviewsPage() {
+  const reviewId = useSearchParams()?.get('reviewId') ?? undefined;
+  return <CustomerReviews key={reviewId || 'list'} reviewId={reviewId} />;
+}
+
+function CustomerReviews({ reviewId }: { reviewId?: string }) {
   const [page,setPage]=useState(1);
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [selectedReview, setSelectedReview] = useState<any>(null);
@@ -28,10 +35,11 @@ export default function CustomerReviewsPage() {
     comment: '',
   });
 
-  const {data: reviewsData,isLoading,isError,refetch}=useMyReviews({page,limit:20});
+  const {data: reviewsData,isLoading,isError,refetch}=useMyReviews({reviewId,page,limit:20});
   const updateMutation = useUpdateReview();
   const reviews = (reviewsData?.data || []).map(r=>({...r,id:r._id || r.id}));
 
+  useReviewNotice(reviews[0]?.id);
   const handleUpdateReview = async () => {
     if (!selectedReview) return;
     
@@ -77,7 +85,8 @@ export default function CustomerReviewsPage() {
           <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">My Reviews</h1>
           <p className="text-gray-600 mt-2 text-sm">Your ratings and replies from Tommalu</p>
         </div>
-        <Link className="font-semibold text-orange-700 underline" href="/customer/orders">Review a delivered order</Link>
+        {reviewId ? <Link className="inline-flex min-h-11 items-center font-bold text-orange-800" href="/customer/reviews">← All my reviews</Link>
+          : <Link className="font-semibold text-orange-700 underline" href="/customer/orders">Review a delivered order</Link>}
       </div>
 
       {/* Reviews List */}
@@ -248,8 +257,8 @@ export default function CustomerReviewsPage() {
           ) : (
             <div className="text-center py-12 text-gray-500">
               <MessageSquare className="w-12 h-12 mx-auto mb-2 opacity-50" />
-              <p className="text-sm">No reviews yet</p>
-              <p className="text-xs text-gray-400 mt-1">Write your first review after placing an order</p>
+              <p className="text-sm">{reviewId ? 'This review is unavailable for this account.' : 'No reviews yet'}</p>
+              {!reviewId && <p className="text-xs text-gray-400 mt-1">Write your first review after placing an order</p>}
             </div>
           )}
           {(reviewsData?.pagination?.totalPages || 0)>1 && <div className="mt-4 flex items-center gap-4">
