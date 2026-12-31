@@ -1,6 +1,7 @@
 'use client';
 
 import { AdminSidebar } from '@/components/layout/admin-sidebar';
+import Link from 'next/link';
 import { Menu } from 'lucide-react';
 import { useAuthMe } from '@/hooks/api';
 import { useRouter, usePathname } from 'next/navigation';
@@ -67,9 +68,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         >
           <Menu size={21} />
         </button>
-        <span className="text-lg font-black tracking-tight text-orange-700">
+        <Link href="/admin" aria-label="Back to dashboard" className="text-lg font-black tracking-tight text-orange-700">
           Tommalu <span className="text-sm font-semibold text-stone-600">Admin</span>
-        </span>
+        </Link>
       </header>
       <main className="relative min-w-0 px-3 py-4 sm:p-5 md:ml-64 lg:p-7">
         <AdminRealtimeListener />
