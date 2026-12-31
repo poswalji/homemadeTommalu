@@ -271,8 +271,8 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
       if (notification.relatedId) {
         const orderId = String(notification.relatedId);
 
-        // Play notification sound for store owners and admin on new order notifications (only if not on admin dashboard)
-        if ((userRole === 'storeOwner' || userRole === 'admin') && !isOnAdminPage && (notification.type === 'order_created' || notification.type === 'new_order' || notification.type === 'delivery_assigned')) {
+        // Play notification sound for admin on new order notifications (only if not on admin dashboard)
+        if ((userRole === 'admin') && !isOnAdminPage && (notification.type === 'order_created' || notification.type === 'new_order' || notification.type === 'delivery_assigned')) {
           playNotificationSound(orderId);
         }
 
@@ -289,7 +289,7 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
               audio.volume = 0.5;
               audio.play().catch(() => {});
             } catch (e) {}
-          } else if ((userRole === 'storeOwner' || userRole === 'admin') && !isOnAdminPage) {
+          } else if ((userRole === 'admin') && !isOnAdminPage) {
             toast.success(notification.title || '🔔 New Order Received!', {
               id: `admin-order-${orderId}`,
               description: notification.message || 'A new order has been placed on Tommalu.',
@@ -297,9 +297,6 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
             });
           }
 
-          // Store owner queries
-          QueryClient.invalidateQueries({ queryKey: queryKeys.storeOwner.orders() });
-          QueryClient.invalidateQueries({ queryKey: queryKeys.payouts.storeOwner() });
           QueryClient.invalidateQueries({ queryKey: queryKeys.payouts.earnings() });
 
           // Customer queries
@@ -332,20 +329,18 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
           QueryClient.invalidateQueries({ queryKey: queryKeys.orders.my() });
           QueryClient.invalidateQueries({ queryKey: queryKeys.orders.detail(orderId) });
           QueryClient.invalidateQueries({ queryKey: queryKeys.orders.public(orderId) });
-          QueryClient.invalidateQueries({ queryKey: queryKeys.storeOwner.orders() });
           QueryClient.invalidateQueries({ queryKey: queryKeys.orders.all });
           QueryClient.invalidateQueries({ queryKey: ['orders'] });
           QueryClient.invalidateQueries({ queryKey: ['homemade-food'] });
 
-          // Stop notification sound for store owners and admin on any status update
-          if (userRole === 'storeOwner' || userRole === 'admin') {
+          // Stop notification sound for admin on any status update
+          if (userRole === 'admin') {
             stopNotificationSound(orderId);
           }
 
           // Update earnings/payouts if order status affects them
           const finalStatuses = ['Confirmed', 'Rejected', 'Cancelled', 'Delivered'];
           if (finalStatuses.includes(notificationData.status)) {
-            QueryClient.invalidateQueries({ queryKey: queryKeys.payouts.storeOwner() });
             QueryClient.invalidateQueries({ queryKey: queryKeys.payouts.earnings() });
             QueryClient.invalidateQueries({ queryKey: queryKeys.payouts.admin() });
           }

@@ -125,6 +125,14 @@ export default function DeliveryDashboard() {
     }
 
     setIsChecking(false);
+    const onSession=(event:StorageEvent)=>{
+      if((event.key==="deliveryToken" || event.key===null) && localStorage.getItem("deliveryToken")!==token){
+        ++fetchId.current;
+        setGroupedOrders({});
+        router.replace("/delivery/login");
+      }
+    };
+    window.addEventListener("storage",onSession);
     fetchOrders(token);
     const refresh = () => {
       if (!document.hidden && !updating.current && localStorage.getItem("deliveryToken") === token)
@@ -132,25 +140,28 @@ export default function DeliveryDashboard() {
     };
     const timer = window.setInterval(refresh,30000);
     document.addEventListener("visibilitychange",refresh);
-    return ()=>{ ++fetchId.current; clearInterval(timer); document.removeEventListener("visibilitychange",refresh); };
+    return ()=>{ window.removeEventListener("storage",onSession); ++fetchId.current; clearInterval(timer); document.removeEventListener("visibilitychange",refresh); };
   }, [router]);
 
   async function fetchOrders(token: string, isRefresh = false) {
     const id=++fetchId.current;
+    const controller=new AbortController();
+    const timeout=setTimeout(()=>controller.abort(),20000);
     try {
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       setError("");
 
       const res = await fetch(`${API_BASE_URL}/orders/delivery`, {
+        cache:"no-store",signal:controller.signal,
         headers: {
           Authorization: `Bearer ${token}`,
         },
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(()=>null);
 
-      if (id!==fetchId.current) return;
+      if (id!==fetchId.current || token!==localStorage.getItem("deliveryToken")) return;
       if (!res.ok) {
         if (res.status === 401 || res.status === 403) {
           localStorage.removeItem("deliveryToken");
@@ -158,10 +169,11 @@ export default function DeliveryDashboard() {
           router.replace("/delivery/login");
           return;
         }
-        throw new Error(data.message || "Failed to fetch orders");
+        throw new Error(data?.error?.message || data?.message || "Failed to fetch orders");
       }
 
-      setGroupedOrders(data.data || {});
+      if(!data?.data)throw Error("Invalid response. Refresh to retry.");
+      setGroupedOrders(data.data);
 
       if (data.rider) {
         setRider(data.rider);
@@ -174,13 +186,14 @@ export default function DeliveryDashboard() {
     } catch (err: any) {
       if (id===fetchId.current) setError(err.message || "Could not load delivery orders");
     } finally {
+      clearTimeout(timeout);
       if (id===fetchId.current) { setLoading(false); setRefreshing(false); }
     }
   }
 
   const handleRefresh = () => {
     const token = localStorage.getItem("deliveryToken");
-    if (token) fetchOrders(token, true);
+    if (token && !updating.current) fetchOrders(token, true);
   };
 
   const handleLogout = () => {
@@ -202,6 +215,8 @@ export default function DeliveryDashboard() {
     if (updating.current) return;
     try {
       updating.current=true;
+      ++fetchId.current;
+      setRefreshing(false);
       setActionLoadingId(orderId);
       const res = await fetch(`${API_BASE_URL}/orders/delivery/${orderId}/status`, {
         method: "PUT",
@@ -215,11 +230,10 @@ export default function DeliveryDashboard() {
         }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(()=>null);
 
       if (!res.ok) {
-        await fetchOrders(token,true);
-        throw new Error(data.message || "Failed to update status");
+        throw new Error(data?.error?.message || data?.message || "Failed to update status");
       }
 
       setStatusMessage(`Status updated successfully!`);
@@ -233,7 +247,8 @@ export default function DeliveryDashboard() {
       // Refresh list
       await fetchOrders(token, true);
     } catch (err: any) {
-      alert(err.message || "Could not update status. Please try again.");
+      if (localStorage.getItem("deliveryToken")===token) await fetchOrders(token,true);
+      alert(err.message || "Check current status before retrying.");
     } finally {
       updating.current=false;
       setActionLoadingId(null);
@@ -349,16 +364,15 @@ export default function DeliveryDashboard() {
     );
     if (pendingOrders.length === 0) return "#";
 
-    const origin = encodeURIComponent(`${pendingOrders[0].address?.street || ""}, ${pendingOrders[0].address?.city || ""}`);
     const destination = encodeURIComponent(
       `${pendingOrders[pendingOrders.length - 1].address?.street || ""}, ${pendingOrders[pendingOrders.length - 1].address?.city || ""}`
     );
 
-    let url = `https://www.google.com/maps/dir/?api=1&origin=${origin}&destination=${destination}`;
+    let url = `https://www.google.com/maps/dir/?api=1&destination=${destination}`;
 
-    if (pendingOrders.length > 2) {
+    if (pendingOrders.length > 1) {
       const waypoints = pendingOrders
-        .slice(1, -1)
+        .slice(0, -1)
         .map((o) => `${o.address?.street || ""}, ${o.address?.city || ""}`)
         .join("|");
       url += `&waypoints=${encodeURIComponent(waypoints)}`;

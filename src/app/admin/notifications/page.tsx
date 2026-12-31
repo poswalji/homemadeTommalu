@@ -68,7 +68,7 @@ export default function AdminPushNotificationsPage() {
   const [title, setTitle] = useState(TEMPLATES[0].title);
   const [message, setMessage] = useState(TEMPLATES[0].message);
   const [url, setUrl] = useState(TEMPLATES[0].url);
-  const [targetRole, setTargetRole] = useState<'customer' | 'all' | 'storeOwner'>('customer');
+  const [targetRole, setTargetRole] = useState<'customer' | 'all'>('customer');
 
   const [isSending, setIsSending] = useState(false);
   const [stats, setStats] = useState({
@@ -87,7 +87,7 @@ export default function AdminPushNotificationsPage() {
         setStats(res.data);
       }
     } catch (e) {
-      // fallback
+      toast.error('Unable to refresh audience counts');
     } finally {
       setIsLoadingStats(false);
     }
@@ -112,6 +112,10 @@ export default function AdminPushNotificationsPage() {
     }
 
     try {
+      if(new URL(url.trim() || '/homemade',window.location.origin).origin!==window.location.origin){
+        toast.error('Use a Tommalu link');return;
+      }
+      if(isSending || !window.confirm('Send this message to '+(targetRole==='customer'?'customers only':'all customers and staff')+'?'))return;
       setIsSending(true);
       setLastResult(null);
 
@@ -125,17 +129,12 @@ export default function AdminPushNotificationsPage() {
       if (res.success) {
         setLastResult(res.data);
         toast.success(res.message || 'Push notification broadcasted successfully!');
-        try {
-          const audio = new Audio('/notification-ring.wav');
-          audio.volume = 0.5;
-          audio.play().catch(() => {});
-        } catch (e) {}
         fetchStats();
       } else {
         toast.error(res.message || 'Failed to dispatch broadcast');
       }
     } catch (err: any) {
-      const msg = err?.response?.data?.message || err?.message || 'Error broadcasting notification';
+      const msg = err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || 'Error broadcasting notification';
       toast.error(msg);
     } finally {
       setIsSending(false);
@@ -160,7 +159,7 @@ export default function AdminPushNotificationsPage() {
                 Push Notification Hub
               </h1>
               <p className='text-xs text-stone-500 font-medium'>
-                Send engaging Swiggy & Zomato style push alerts directly to customer notification bells & devices
+                Send a message to customer inboxes and registered devices.
               </p>
             </div>
           </div>
@@ -184,30 +183,30 @@ export default function AdminPushNotificationsPage() {
               <Users className='w-4 h-4' />
             </div>
           </div>
-          <p className='text-3xl font-black text-orange-950 mt-2'>{stats.totalCustomers || stats.totalUsers || '0'}</p>
-          <p className='text-[11px] text-orange-800/80 font-medium mt-1'>Registered inboxes that will receive the notification bell record</p>
+          <p className='text-3xl font-black text-orange-950 mt-2'>{stats.totalCustomers ?? 0}</p>
+          <p className='text-[11px] text-orange-800/80 font-medium mt-1'>Active customer accounts</p>
         </div>
 
         <div className='bg-gradient-to-br from-emerald-50 to-teal-50/40 p-5 rounded-2xl border border-emerald-200/60 shadow-xs'>
           <div className='flex items-center justify-between'>
-            <span className='text-xs font-bold text-emerald-950 uppercase tracking-wider'>Active Push Subscribers</span>
+            <span className='text-xs font-bold text-emerald-950 uppercase tracking-wider'>Customers with push</span>
             <div className='w-8 h-8 rounded-xl bg-emerald-200/60 text-emerald-800 flex items-center justify-center'>
               <Smartphone className='w-4 h-4' />
             </div>
           </div>
           <p className='text-3xl font-black text-emerald-950 mt-2'>{stats.usersWithPush || '0'}</p>
-          <p className='text-[11px] text-emerald-800/80 font-medium mt-1'>Devices with registered FCM push tokens for instant mobile alerts</p>
+          <p className='text-[11px] text-emerald-800/80 font-medium mt-1'>Customer accounts with a registered device</p>
         </div>
 
         <div className='bg-gradient-to-br from-amber-50 to-yellow-50/40 p-5 rounded-2xl border border-amber-200/60 shadow-xs'>
           <div className='flex items-center justify-between'>
-            <span className='text-xs font-bold text-amber-950 uppercase tracking-wider'>Instant Delivery</span>
+            <span className='text-xs font-bold text-amber-950 uppercase tracking-wider'>Selected audience</span>
             <div className='w-8 h-8 rounded-xl bg-amber-200/60 text-amber-800 flex items-center justify-center'>
               <Sparkles className='w-4 h-4' />
             </div>
           </div>
-          <p className='text-3xl font-black text-amber-950 mt-2'>Realtime</p>
-          <p className='text-[11px] text-amber-800/80 font-medium mt-1'>Web browsers on site get instant audio chime & on-screen toast</p>
+          <p className='text-3xl font-black text-amber-950 mt-2'>{targetRole==='all'?stats.totalUsers:stats.totalCustomers}</p>
+          <p className='text-[11px] text-amber-800/80 font-medium mt-1'>Accounts selected for this message</p>
         </div>
       </div>
 
@@ -262,8 +261,7 @@ export default function AdminPushNotificationsPage() {
                 onChange={(e: any) => setTargetRole(e.target.value)}
                 className='w-full px-3.5 py-2.5 rounded-xl border border-stone-200 font-semibold text-xs text-stone-800 bg-stone-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500'>
                 <option value='customer'>All Customers (Recommended)</option>
-                <option value='all'>Everyone (Customers + Store Owners + Staff)</option>
-                <option value='storeOwner'>Kitchen & Store Owners Only</option>
+                <option value='all'>Everyone (Customers + Staff)</option>
               </select>
             </div>
 
@@ -359,10 +357,10 @@ export default function AdminPushNotificationsPage() {
             <div className='mt-5 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 flex items-start gap-3 animate-in fade-in'>
               <CheckCircle2 className='w-5 h-5 text-emerald-600 shrink-0 mt-0.5' />
               <div className='text-xs'>
-                <h5 className='font-black text-emerald-900'>Notification Sent Successfully!</h5>
+                <h5 className='font-black text-emerald-900'>Broadcast results</h5>
                 <p className='mt-0.5 text-emerald-800'>
-                  Dispatched to <strong>{lastResult.targetedUsers}</strong> customer notification bell inboxes.
-                  Mobile/desktop push delivered to <strong>{lastResult.pushDelivered}</strong> active devices.
+                  Dispatched to <strong>{lastResult.targetedUsers}</strong> inboxes.
+                  Push accepted for <strong>{lastResult.pushDelivered ?? 0}</strong> devices. Failed: {lastResult.pushFailed ?? 0}.
                 </p>
               </div>
             </div>

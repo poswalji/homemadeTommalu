@@ -99,7 +99,7 @@ export function AdminRealtimeListener() {
     const [hasInteracted, setHasInteracted] = useState(false);
 
     const audioRef = useRef<HTMLAudioElement | null>(null);
-    const listenerReady = useRef(false);
+    const startedAt = useRef(Date.now());
     const ringTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const seenOrdersRef = useRef<Map<string, number>>(new Map());
 
@@ -180,11 +180,6 @@ export function AdminRealtimeListener() {
         window.addEventListener("click", unlockAudio, { once: true });
         window.addEventListener("keydown", unlockAudio, { once: true });
 
-        // Wait 2.5s before starting listener to prevent old database records on page load
-        const timer = setTimeout(() => {
-            listenerReady.current = true;
-        }, 2500);
-
         const db = getDatabase(app);
         const recentOrdersRef = query(ref(db, "notifications/role:admin"), orderByChild("timestamp"), limitToLast(1));
 
@@ -199,7 +194,7 @@ export function AdminRealtimeListener() {
                 data.event === "new_order" ||
                 data.event === "order_created";
 
-            if (isOrderEvent && listenerReady.current) {
+            if (isOrderEvent && Number(data.timestamp) >= startedAt.current && data.data?.type !== "broadcast" && !String(data.data?.orderId || "").startsWith("promo-")) {
                 const payload = data.data || {};
                 const orderId = payload.orderId ? payload.orderId.toString() : "";
                 const orderNumber = payload.orderNumber || (orderId ? orderId.slice(-6).toUpperCase() : "NEW");
@@ -260,23 +255,24 @@ export function AdminRealtimeListener() {
                 );
 
                 // 3. Invalidate React Query caches
-                queryClient.invalidateQueries({ queryKey: ["adminHomemadeFoodOrders"] });
-                queryClient.invalidateQueries({ queryKey: ["homemadeFoodDashboard"] });
+                queryClient.invalidateQueries({ queryKey: ["homemade-food","admin","orders"] });
+                queryClient.invalidateQueries({ queryKey: ["homemade-food","admin","dashboard"] });
                 queryClient.invalidateQueries({ queryKey: ["adminOrders"] });
                 queryClient.invalidateQueries({ queryKey: ["adminAnalytics"] });
             }
         }, (error) => {
-            if (error.message.includes("permission_denied")) {
+            if (/permission[ _-]denied/i.test(error.message)) {
                 console.log("Firebase RTDB permission denied. Falling back to HTTP polling.");
                 pollingInterval = setInterval(() => {
-                    queryClient.invalidateQueries({ queryKey: ["adminHomemadeFoodOrders"] });
-                    queryClient.invalidateQueries({ queryKey: ["homemadeFoodDashboard"] });
+                    if(document.hidden)return;
+                    queryClient.invalidateQueries({ queryKey: ["homemade-food","admin","orders"] });
+                    queryClient.invalidateQueries({ queryKey: ["homemade-food","admin","dashboard"] });
                 }, 15000);
             }
         });
 
         return () => {
-            clearTimeout(timer);
+
             if (pollingInterval) clearInterval(pollingInterval);
             window.removeEventListener("click", unlockAudio);
             window.removeEventListener("keydown", unlockAudio);

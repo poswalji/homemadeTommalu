@@ -290,14 +290,14 @@ export default function AdminDashboard() {
             {[
               ['Orders', stats?.dailyOrdersCount],
               ['Plates', plates],
-              ['Revenue', stats?.totalRevenue != null ? rupees(stats.totalRevenue) : null],
+              ['Delivered sales', (stats as any)?.deliveredRevenue != null ? rupees((stats as any).deliveredRevenue) : null],
             ].map(([label, val]) => (
               <div key={label}>
                 <p className="text-xs font-semibold text-stone-300 sm:text-sm">{label}</p>
                 <strong
                   className={
                     'mt-1 block text-xl tracking-tight tabular-nums sm:text-3xl ' +
-                    (label === 'Revenue' ? 'text-orange-300' : '')
+                    (label === 'Delivered sales' ? 'text-orange-300' : '')
                   }
                 >
                   {metric(val)}

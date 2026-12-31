@@ -1,7 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { getToken, onMessage } from 'firebase/messaging';
 import { messaging } from '@/config/firebase.config';
-import { authApi } from '@/services/api/auth.api';
+
 import { notificationsApi } from '@/services/api/notifications.api';
 import { useAuth } from '@/providers/auth-provider';
 import { toast } from 'sonner';
@@ -33,15 +33,16 @@ function setupGlobalForegroundMessageListener() {
 
     // If the user is on /admin pages, AdminRealtimeListener owns order ringing and rich toast
     const isOnAdmin = typeof window !== 'undefined' && window.location.pathname.startsWith('/admin');
-    if (isOnAdmin && (payload.data?.type === 'new_order' || orderId)) {
+    if (isOnAdmin && (['new_order','order_created'].includes(payload.data?.type || ''))) {
       console.log('[FCM] User is on /admin; AdminRealtimeListener is handling order alert');
       return;
     }
 
     // Play chime sound for customer
     try {
+      if(payload.data?.type!=="broadcast"){
       const audio = new Audio('/notification-ring.wav');
-      audio.play().catch(() => {});
+      audio.play().catch(() => {}); }
     } catch (e) {
       // audio playback failure safe to ignore
     }
@@ -58,7 +59,8 @@ function setupGlobalForegroundMessageListener() {
             label: 'View',
             onClick: () => {
               if (payload.data?.url) {
-                window.location.href = payload.data.url;
+                const target=new URL(payload.data.url,window.location.origin);
+                if(target.origin===window.location.origin)window.location.href=target.href;
               }
             },
           }
@@ -126,18 +128,7 @@ export const usePushNotifications = () => {
         
         if (currentToken) {
           console.log('✅ FCM Token received:', currentToken.substring(0, 10) + '...');
-          // Save token to backend across both endpoints for 100% redundancy
-          if (user) {
-            try {
-              await Promise.allSettled([
-                authApi.saveFcmToken(currentToken),
-                notificationsApi.updateFCMToken(currentToken)
-              ]);
-              console.log('✅ FCM token saved to backend for user:', user._id || user.id);
-            } catch (saveErr) {
-              console.warn('FCM backend save warning:', saveErr);
-            }
-          }
+          if (user) await notificationsApi.updateFCMToken(currentToken);
           return currentToken;
         } else {
           console.log('No registration token available. Request permission to generate one.');
