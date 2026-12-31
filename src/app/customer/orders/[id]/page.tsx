@@ -1,4 +1,5 @@
 'use client';
+import { deliveryProgress } from "@/lib/delivery-progress";
 import { orderReference } from "@/lib/order-reference";
 
 import { useParams } from 'next/navigation';
@@ -99,17 +100,20 @@ export default function CustomerOrderDetailPage() {
   }
 
   const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'Delivered':
+    switch (status.toLowerCase().replace(/[ _-]/g,'')) {
+      case 'delivered':
         return 'bg-green-100 text-green-800';
-      case 'Pending':
+      case 'pending':
         return 'bg-yellow-100 text-yellow-800';
-      case 'Confirmed':
+      case 'confirmed':
         return 'bg-blue-100 text-blue-800';
-      case 'OutForDelivery':
+      case 'pickedup':
+      case 'outfordelivery':
         return 'bg-purple-100 text-purple-800';
-      case 'Cancelled':
-      case 'Rejected':
+      case 'cancelled':
+      case 'failed':
+      case 'paymentfailed':
+      case 'rejected':
         return 'bg-red-100 text-red-800';
       default:
         return 'bg-gray-100 text-gray-800';
@@ -117,13 +121,16 @@ export default function CustomerOrderDetailPage() {
   };
 
   const getStatusIcon = (status: string) => {
-    switch (status) {
-      case 'Delivered':
+    switch (status.toLowerCase().replace(/[ _-]/g,'')) {
+      case 'delivered':
         return <CheckCircle className="w-5 h-5" />;
-      case 'OutForDelivery':
+      case 'pickedup':
+      case 'outfordelivery':
         return <Truck className="w-5 h-5" />;
-      case 'Rejected':
-      case 'Cancelled':
+      case 'failed':
+      case 'paymentfailed':
+      case 'rejected':
+      case 'cancelled':
         return <XCircle className="w-5 h-5" />;
       default:
         return <Package className="w-5 h-5" />;
@@ -157,7 +164,7 @@ export default function CustomerOrderDetailPage() {
           <Badge className={getStatusColor(order.status) + " self-start sm:self-auto"}>
             <span className="flex items-center gap-2 text-sm">
               {getStatusIcon(order.status)}
-              {order.status}
+              {deliveryProgress(order.status).label}
             </span>
           </Badge>
         </div>
@@ -285,10 +292,10 @@ export default function CustomerOrderDetailPage() {
                   {(order.deliveryCharge && order.deliveryCharge > 0) ? `₹${Number(order.deliveryCharge).toFixed(2)}` : 'FREE'}
                 </span>
               </div>
-              {order.discount && order.discount > 0 && (
+              {Number(order.discount) > 0 && (
                 <div className="flex justify-between text-green-600">
                   <span>Discount</span>
-                  <span>-₹{order.discount.toFixed(2)}</span>
+                  <span>-₹{Number(order.discount).toFixed(2)}</span>
                 </div>
               )}
               {order.promoCode && (
@@ -323,7 +330,7 @@ export default function CustomerOrderDetailPage() {
                 <div>
                   <p className="text-sm font-medium">Order Date</p>
                   <p className="text-sm text-gray-600">
-                    {new Date(order.createdAt).toLocaleDateString('en-IN', {
+                    {new Date(order.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata',
                       year: 'numeric',
                       month: 'long',
                       day: 'numeric',
@@ -355,7 +362,7 @@ export default function CustomerOrderDetailPage() {
                   <div>
                     <p className="text-sm font-medium">Last Updated</p>
                     <p className="text-sm text-gray-600">
-                      {new Date(order.updatedAt).toLocaleDateString('en-IN', {
+                      {new Date(order.updatedAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata',
                         year: 'numeric',
                         month: 'long',
                         day: 'numeric',

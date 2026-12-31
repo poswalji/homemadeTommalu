@@ -105,7 +105,12 @@ export default function MySubscriptionsPage() {
                 {plan.price != null && <strong className="text-xl">₹{plan.price.toLocaleString('en-IN')}</strong>}
               </div>
               <p className="mt-2 text-sm">{plan.quantity || 1} tiffin{plan.quantity > 1 ? 's' : ''}
-                {plan.paymentStatus && (' · ' + (plan.paymentStatus === 'refund_required' ? 'Refund pending' : plan.paymentStatus === 'paid' ? 'Paid' : 'Payment pending'))}
+                {plan.paymentStatus === 'refund_required' ? ' · Refund pending'
+                  : plan.paymentStatus === 'refunded' ? ' · Refunded'
+                  : plan.paymentStatus === 'paid' ? ' · Paid'
+                  : ['rejected','cancelled'].includes(state) ? null
+                  : plan.paymentStatus === 'failed' ? ' · Payment failed'
+                  : plan.paymentStatus === 'pending' ? ' · Payment pending' : null}
               </p>
             </div>
             <div className="space-y-3 p-4 sm:p-6">
