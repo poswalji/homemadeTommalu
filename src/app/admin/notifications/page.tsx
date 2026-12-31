@@ -1,440 +1,238 @@
-'use client';
+"use client";
 
-import React, { useState, useEffect } from 'react';
+import { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import * as Dialog from "@radix-ui/react-dialog";
 import {
-  Bell,
-  Send,
-  Users,
-  Smartphone,
-  Sparkles,
-  CheckCircle2,
-  AlertCircle,
-  ExternalLink,
-  Flame,
-  Clock,
-  Gift,
-  RefreshCw
-} from 'lucide-react';
-import { notificationsApi } from '@/services/api/notifications.api';
-import { toast } from 'sonner';
+  ArrowRight, Bell, Bike, CheckCircle2, CircleAlert, CookingPot,
+  Gift, LoaderCircle, Megaphone, Moon, PencilLine, RefreshCw, Send,
+  Sun, Utensils, X, type LucideIcon,
+} from "lucide-react";
+import { notificationsApi } from "@/services/api/notifications.api";
+import { destinations, notificationPath, templates, type Draft, type Template } from "@/lib/notification-composer";
 
-interface Template {
-  name: string;
-  badge: string;
-  title: string;
-  message: string;
-  url: string;
+const icons: Record<Template, LucideIcon> = {
+  Custom: PencilLine, Menu: CookingPot, Lunch: Sun, Dinner: Moon,
+  Offer: Gift, Tiffin: Utensils, Delivery: Bike, Update: Megaphone,
+};
+const audiences = { customer: "Customers only", all: "Customers + staff" };
+type Audience = keyof typeof audiences;
+type Result = Awaited<ReturnType<typeof notificationsApi.broadcast>>["data"];
+const field = "block w-full scroll-mb-20 rounded-xl border border-stone-300 bg-white px-3 py-2.5 text-base leading-6 focus:border-orange-600 focus:outline-2 focus:outline-orange-100";
+const primary = "flex scroll-mb-20 min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-orange-700 px-3 text-sm font-bold text-white hover:bg-orange-800 disabled:bg-stone-200 disabled:text-stone-500";
+const card = "min-w-0 rounded-2xl border border-stone-200 bg-white p-4 sm:p-5";
+const number = (count?: number) => count === undefined ? "—" : count.toLocaleString("en-IN");
+
+function Preview({ title, message }: Pick<Draft, "title" | "message">) {
+  return (
+    <div className="rounded-2xl border border-orange-100 bg-orange-50 p-3.5 [overflow-wrap:anywhere]">
+      <div className="mb-2 flex items-center gap-2 text-xs font-semibold">
+        <span className="grid size-6 place-items-center rounded-lg bg-orange-700 text-white"><Bell size={14} /></span>
+        Tommalu <span className="ml-auto font-normal text-stone-500">now</span>
+      </div>
+      <p dir="auto" className="font-bold leading-snug">{title.trim() || "Your title"}</p>
+      <p dir="auto" className="mt-1 whitespace-pre-wrap text-sm leading-5 text-stone-700">{message.trim() || "Your message will appear here."}</p>
+    </div>
+  );
 }
 
-const TEMPLATES: Template[] = [
-  {
-    name: 'Are you hungry? @ ₹99',
-    badge: '🔥 Most Popular',
-    title: 'Are you hungry? 😋 Order Now at just ₹99!',
-    message: 'Ghar jaisa swadist khana ready hai! Order hot & fresh homemade thali right now on Tommalu.',
-    url: '/homemade'
-  },
-  {
-    name: 'Lunch Time Craving',
-    badge: '🍛 Lunch',
-    title: 'Lunch is Served! 🍲 Order by 2:00 PM',
-    message: 'Warm ghee rotis, delicious dal, seasonal sabji & fresh salad. Delivered in 30 mins!',
-    url: '/homemade'
-  },
-  {
-    name: 'Dinner Special',
-    badge: '🌙 Dinner',
-    title: 'Ghar Ka Garma-Garam Dinner 🌙',
-    message: 'Relax after a long day with homestyle dinner thali delivered straight to your door/hostel.',
-    url: '/homemade'
-  },
-  {
-    name: 'Desi Ghee Thali Offer',
-    badge: '✨ Special',
-    title: 'Craving Pure Desi Khana? 🍽️',
-    message: 'Try our Desi Special Thali with Boondi Raita & Lahsun Chutney. Pure taste, 100% hygiene.',
-    url: '/homemade'
-  },
-  {
-    name: 'Special Discount Code',
-    badge: '🎁 Discount',
-    title: 'Exclusive ₹50 Flat Discount! 🎁',
-    message: 'Hungry? Use coupon code TOMMALU50 and enjoy ₹50 off on your fresh thali order today!',
-    url: '/homemade'
-  }
-];
-
 export default function AdminPushNotificationsPage() {
-  const [title, setTitle] = useState(TEMPLATES[0].title);
-  const [message, setMessage] = useState(TEMPLATES[0].message);
-  const [url, setUrl] = useState(TEMPLATES[0].url);
-  const [targetRole, setTargetRole] = useState<'customer' | 'all'>('customer');
+  const [type, setType] = useState<Template>("Custom");
+  const [drafts, setDrafts] = useState<Partial<Record<Template, Draft>>>({});
+  const draft = drafts[type] ?? { ...templates[type], link: "" };
+  const change = (patch: Partial<Draft>) => setDrafts(prev => ({ ...prev, [type]: { ...draft, ...patch } }));
+  const [role, setRole] = useState<Audience>("customer");
+  const [open, setOpen] = useState(false);
+  const [sending, setSending] = useState(false);
+  const lock = useRef(false);
+  const [result, setResult] = useState<Result | null>(null);
+  const [failed, setFailed] = useState(false);
 
-  const [isSending, setIsSending] = useState(false);
-  const [stats, setStats] = useState({
-    totalUsers: 0,
-    totalCustomers: 0,
-    usersWithPush: 0
+  const stats = useQuery({
+    queryKey: ["admin", "broadcast-audience"],
+    queryFn: async () => {
+      const response = await notificationsApi.getStats();
+      if (!response.success || !response.data) throw new Error("Counts unavailable");
+      return response.data;
+    },
+    refetchOnWindowFocus: false,
+    retry: 1,
   });
-  const [isLoadingStats, setIsLoadingStats] = useState(false);
-  const [lastResult, setLastResult] = useState<any>(null);
+  const counts = stats.isError ? undefined : stats.data;
+  const total = role === "customer" ? counts?.totalCustomers : counts?.totalUsers;
+  const custom = draft.destination === "custom";
+  const path = custom ? notificationPath(draft.link, window.location.origin) : draft.destination;
+  const page = destinations.find(([value]) => value === path)?.[1];
+  const ready = !!draft.title.trim() && !!draft.message.trim() && !!path && !!total && !stats.isFetching;
 
-  const fetchStats = async () => {
-    try {
-      setIsLoadingStats(true);
-      const res = await notificationsApi.getStats();
-      if (res.success && res.data) {
-        setStats(res.data);
-      }
-    } catch (e) {
-      toast.error('Unable to refresh audience counts');
-    } finally {
-      setIsLoadingStats(false);
+  function close() {
+    if (lock.current) return;
+    if (result?.targetedUsers) {
+      setDrafts(prev => ({ ...prev, [type]: undefined }));
+      setType("Custom");
+      setRole("customer");
     }
-  };
+    setOpen(false);
+    setFailed(false);
+    setResult(null);
+  }
 
-  useEffect(() => {
-    fetchStats();
-  }, []);
-
-  const handleApplyTemplate = (tpl: Template) => {
-    setTitle(tpl.title);
-    setMessage(tpl.message);
-    setUrl(tpl.url);
-    toast.info(`Applied template: "${tpl.name}"`);
-  };
-
-  const handleSendBroadcast = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!title.trim() || !message.trim()) {
-      toast.error('Please enter both title and message');
-      return;
-    }
-
+  async function send() {
+    if (!open || lock.current || !ready || !path || result || failed) return;
+    lock.current = true;
+    setSending(true);
     try {
-      if(new URL(url.trim() || '/homemade',window.location.origin).origin!==window.location.origin){
-        toast.error('Use a Tommalu link');return;
-      }
-      if(isSending || !window.confirm('Send this message to '+(targetRole==='customer'?'customers only':'all customers and staff')+'?'))return;
-      setIsSending(true);
-      setLastResult(null);
-
-      const res = await notificationsApi.broadcast({
-        title,
-        message,
-        url: url.trim() || '/homemade',
-        targetRole
+      const response = await notificationsApi.broadcast({
+        title: draft.title.trim(), message: draft.message.trim(), targetRole: role, url: path,
       });
-
-      if (res.success) {
-        setLastResult(res.data);
-        toast.success(res.message || 'Push notification broadcasted successfully!');
-        fetchStats();
-      } else {
-        toast.error(res.message || 'Failed to dispatch broadcast');
-      }
-    } catch (err: any) {
-      const msg = err?.response?.data?.error?.message || err?.response?.data?.message || err?.message || 'Error broadcasting notification';
-      toast.error(msg);
+      if (!response.success || !response.data) throw new Error("Broadcast not confirmed");
+      setResult(response.data);
+      void stats.refetch();
+    } catch {
+      setFailed(true);
     } finally {
-      setIsSending(false);
+      lock.current = false;
+      setSending(false);
     }
-  };
-
-  const addEmoji = (emoji: string) => {
-    setTitle(prev => prev + ' ' + emoji);
-  };
+  }
 
   return (
-    <div className='p-4 md:p-8 max-w-7xl mx-auto space-y-8'>
-      {/* Page Header */}
-      <div className='flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-stone-200 pb-6'>
+    <div className="mx-auto max-w-5xl pb-16 text-stone-900">
+      <header className="mb-4 flex items-center gap-3">
+        <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-orange-100 text-orange-800"><Bell size={22} /></div>
         <div>
-          <div className='flex items-center gap-2.5'>
-            <div className='w-10 h-10 rounded-2xl bg-orange-100 text-orange-600 flex items-center justify-center font-bold shadow-xs'>
-              <Bell className='w-5 h-5' />
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Push notifications</h1>
+          <p className="text-sm text-stone-600">In-app inbox and device alerts.</p>
+        </div>
+      </header>
+
+      <form className="grid items-start gap-4 lg:grid-cols-[minmax(0,1.55fr)_minmax(295px,1fr)]"
+        onSubmit={event => { event.preventDefault(); if (ready && !open) setOpen(true); }}>
+        <section className={card + " space-y-4"}>
+          <fieldset className="min-w-0">
+            <legend className="mb-2 font-bold">Message type</legend>
+            <div className="grid grid-cols-4 gap-1.5 sm:gap-2">
+              {(Object.keys(templates) as Template[]).map(key => {
+                const Icon = icons[key];
+                return (
+                  <button key={key} type="button" aria-pressed={key === type} onClick={() => setType(key)}
+                    className="flex min-h-16 flex-col items-center justify-center gap-1.5 rounded-xl border border-stone-200 text-xs font-semibold text-stone-700 hover:bg-stone-50 aria-pressed:border-orange-600 aria-pressed:bg-orange-50 aria-pressed:text-orange-900 sm:text-sm">
+                    <Icon size={19} aria-hidden />{key}
+                  </button>
+                );
+              })}
             </div>
-            <div>
-              <h1 className='text-2xl font-black text-stone-900 tracking-tight'>
-                Push Notification Hub
-              </h1>
-              <p className='text-xs text-stone-500 font-medium'>
-                Send a message to customer inboxes and registered devices.
-              </p>
+          </fieldset>
+
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label htmlFor="title" className="text-sm font-semibold">Title</label>
+              <span className="text-xs tabular-nums text-stone-500">{draft.title.length}/80</span>
             </div>
+            <input id="title" className={field} value={draft.title} onChange={event => change({ title: event.target.value })}
+              maxLength={80} required placeholder="Write a short headline" />
           </div>
-        </div>
-
-        <button
-          onClick={fetchStats}
-          disabled={isLoadingStats}
-          className='flex items-center gap-1.5 px-3 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 text-xs font-bold rounded-xl transition-colors cursor-pointer self-start md:self-auto'>
-          <RefreshCw className={`w-3.5 h-3.5 ${isLoadingStats ? 'animate-spin' : ''}`} />
-          Refresh Stats
-        </button>
-      </div>
-
-      {/* Audience Stats Cards */}
-      <div className='grid grid-cols-1 sm:grid-cols-3 gap-4'>
-        <div className='bg-gradient-to-br from-orange-50 to-amber-50/40 p-5 rounded-2xl border border-orange-200/60 shadow-xs'>
-          <div className='flex items-center justify-between'>
-            <span className='text-xs font-bold text-orange-950 uppercase tracking-wider'>Target Customers</span>
-            <div className='w-8 h-8 rounded-xl bg-orange-200/60 text-orange-800 flex items-center justify-center'>
-              <Users className='w-4 h-4' />
+          <div>
+            <div className="mb-1.5 flex items-center justify-between">
+              <label htmlFor="message" className="text-sm font-semibold">Message</label>
+              <span className="text-xs tabular-nums text-stone-500">{draft.message.length}/200</span>
             </div>
+            <textarea id="message" className={field} value={draft.message} onChange={event => change({ message: event.target.value })}
+              rows={4} required maxLength={200} placeholder={type === "Offer" ? "Enter your active offer, code and expiry" : "What should people know?"} />
           </div>
-          <p className='text-3xl font-black text-orange-950 mt-2'>{stats.totalCustomers ?? 0}</p>
-          <p className='text-[11px] text-orange-800/80 font-medium mt-1'>Active customer accounts</p>
-        </div>
-
-        <div className='bg-gradient-to-br from-emerald-50 to-teal-50/40 p-5 rounded-2xl border border-emerald-200/60 shadow-xs'>
-          <div className='flex items-center justify-between'>
-            <span className='text-xs font-bold text-emerald-950 uppercase tracking-wider'>Customers with push</span>
-            <div className='w-8 h-8 rounded-xl bg-emerald-200/60 text-emerald-800 flex items-center justify-center'>
-              <Smartphone className='w-4 h-4' />
-            </div>
-          </div>
-          <p className='text-3xl font-black text-emerald-950 mt-2'>{stats.usersWithPush || '0'}</p>
-          <p className='text-[11px] text-emerald-800/80 font-medium mt-1'>Customer accounts with a registered device</p>
-        </div>
-
-        <div className='bg-gradient-to-br from-amber-50 to-yellow-50/40 p-5 rounded-2xl border border-amber-200/60 shadow-xs'>
-          <div className='flex items-center justify-between'>
-            <span className='text-xs font-bold text-amber-950 uppercase tracking-wider'>Selected audience</span>
-            <div className='w-8 h-8 rounded-xl bg-amber-200/60 text-amber-800 flex items-center justify-center'>
-              <Sparkles className='w-4 h-4' />
-            </div>
-          </div>
-          <p className='text-3xl font-black text-amber-950 mt-2'>{targetRole==='all'?stats.totalUsers:stats.totalCustomers}</p>
-          <p className='text-[11px] text-amber-800/80 font-medium mt-1'>Accounts selected for this message</p>
-        </div>
-      </div>
-
-      {/* 1-Click Swiggy / Zomato Preset Templates */}
-      <div>
-        <div className='flex items-center gap-2 mb-3'>
-          <Flame className='w-4 h-4 text-orange-600' />
-          <h2 className='text-sm font-black text-stone-900'>1-Click Swiggy / Zomato Templates</h2>
-        </div>
-        <div className='grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'>
-          {TEMPLATES.map((tpl, i) => (
-            <button
-              key={i}
-              type='button'
-              onClick={() => handleApplyTemplate(tpl)}
-              className='text-left p-3.5 rounded-2xl border border-stone-200/90 bg-white hover:border-orange-500 hover:shadow-md transition-all group cursor-pointer relative'>
-              <div className='flex items-center justify-between mb-1.5'>
-                <span className='text-[10px] font-black uppercase tracking-wider bg-orange-100 text-orange-800 px-2 py-0.5 rounded-md'>
-                  {tpl.badge}
-                </span>
-                <span className='text-xs font-bold text-orange-600 opacity-0 group-hover:opacity-100 transition-opacity'>
-                  Apply ➔
-                </span>
+          <div>
+            <label htmlFor="destination" className="mb-1.5 block text-sm font-semibold">Open on tap</label>
+            <select id="destination" value={draft.destination} onChange={event => change({ destination: event.target.value })} className={field}>
+              {destinations.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+              <option value="custom">Custom Tommalu link</option>
+            </select>
+            {custom && (
+              <div className="mt-2">
+                <input aria-label="Tommalu link" className={field} required placeholder="/customer/orders" autoCapitalize="none"
+                  value={draft.link} onChange={event => change({ link: event.target.value })} />
+                {draft.link && !path && <p role="alert" className="mt-1 text-sm text-red-700">Use a Tommalu page starting with / or a link on this site.</p>}
               </div>
-              <h4 className='text-xs font-black text-stone-900 group-hover:text-orange-600 transition-colors line-clamp-1'>
-                {tpl.title}
-              </h4>
-              <p className='text-[11px] text-stone-500 line-clamp-2 mt-1 leading-snug'>
-                {tpl.message}
-              </p>
-            </button>
-          ))}
-        </div>
-      </div>
+            )}
+          </div>
+        </section>
 
-      {/* Main Composer & Mobile Mockup Grid */}
-      <div className='grid grid-cols-1 lg:grid-cols-12 gap-8 items-start'>
-        {/* Left: Compose Form */}
-        <div className='lg:col-span-7 bg-white rounded-3xl p-6 border border-stone-200/90 shadow-sm'>
-          <h3 className='text-base font-black text-stone-900 mb-4 flex items-center gap-2'>
-            <Send className='w-4 h-4 text-orange-600' /> Compose Notification
-          </h3>
-
-          <form onSubmit={handleSendBroadcast} className='space-y-5'>
-            {/* Target Audience */}
-            <div>
-              <label className='block text-xs font-black text-stone-700 uppercase tracking-wider mb-1.5'>
-                Target Audience
-              </label>
-              <select
-                value={targetRole}
-                onChange={(e: any) => setTargetRole(e.target.value)}
-                className='w-full px-3.5 py-2.5 rounded-xl border border-stone-200 font-semibold text-xs text-stone-800 bg-stone-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-orange-500'>
-                <option value='customer'>All Customers (Recommended)</option>
-                <option value='all'>Everyone (Customers + Staff)</option>
-              </select>
-            </div>
-
-            {/* Title with Emoji Shortcuts */}
-            <div>
-              <div className='flex items-center justify-between mb-1.5'>
-                <label className='block text-xs font-black text-stone-700 uppercase tracking-wider'>
-                  Notification Title
-                </label>
-                <div className='flex items-center gap-1'>
-                  {['😋', '🍛', '🔔', '🌙', '🎁', '🛵'].map((em, idx) => (
-                    <button
-                      key={idx}
-                      type='button'
-                      onClick={() => addEmoji(em)}
-                      className='text-xs p-1 hover:bg-stone-100 rounded cursor-pointer'>
-                      {em}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <input
-                type='text'
-                value={title}
-                onChange={e => setTitle(e.target.value)}
-                placeholder='e.g., Are you hungry? 😋 Order Now at just ₹99!'
-                maxLength={80}
-                required
-                className='w-full px-3.5 py-2.5 rounded-xl border border-stone-200 font-bold text-sm text-stone-900 focus:outline-none focus:ring-2 focus:ring-orange-500'
-              />
-              <span className='text-[10px] text-stone-400 block text-right mt-1'>{title.length}/80</span>
-            </div>
-
-            {/* Message Body */}
-            <div>
-              <label className='block text-xs font-black text-stone-700 uppercase tracking-wider mb-1.5'>
-                Notification Message Body
-              </label>
-              <textarea
-                value={message}
-                onChange={e => setMessage(e.target.value)}
-                placeholder='e.g., Delicious homestyle Thali is ready! Order now for just ₹99 with lightning delivery.'
-                rows={3}
-                maxLength={200}
-                required
-                className='w-full px-3.5 py-2.5 rounded-xl border border-stone-200 font-medium text-xs text-stone-900 focus:outline-none focus:ring-2 focus:ring-orange-500 leading-relaxed'
-              />
-              <span className='text-[10px] text-stone-400 block text-right mt-1'>{message.length}/200</span>
-            </div>
-
-            {/* Action / Click URL */}
-            <div>
-              <label className='block text-xs font-black text-stone-700 uppercase tracking-wider mb-1.5'>
-                Action Link (When Clicked)
-              </label>
-              <div className='relative'>
-                <input
-                  type='text'
-                  value={url}
-                  onChange={e => setUrl(e.target.value)}
-                  placeholder='/homemade'
-                  className='w-full pl-3.5 pr-10 py-2.5 rounded-xl border border-stone-200 font-semibold text-xs text-stone-800 focus:outline-none focus:ring-2 focus:ring-orange-500'
-                />
-                <ExternalLink className='w-4 h-4 text-stone-400 absolute right-3 top-3 pointer-events-none' />
-              </div>
-              <p className='text-[10px] text-stone-400 mt-1'>
-                Default is <code>/homemade</code> (opens the ₹99 thali page). Use <code>/customer/orders</code> for order page.
-              </p>
-            </div>
-
-            {/* Send Button */}
-            <div className='pt-3'>
-              <button
-                type='submit'
-                disabled={isSending}
-                className='w-full py-3.5 px-4 rounded-xl bg-gradient-to-r from-orange-600 to-amber-600 hover:from-orange-700 hover:to-amber-700 text-white font-black text-sm shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-50'>
-                {isSending ? (
-                  <>
-                    <div className='w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin' />
-                    Broadcasting to Customers...
-                  </>
-                ) : (
-                  <>
-                    <Send className='w-4 h-4' /> Broadcast Push Notification 🚀
-                  </>
-                )}
+        <aside className={card + " space-y-4 lg:sticky lg:top-6"}>
+          <div>
+            <div className="-mt-2 -mr-2 flex items-center justify-between">
+              <h2 className="font-bold" id="audience">Send to</h2>
+              <button type="button" className="flex min-h-11 items-center gap-1.5 px-2 text-xs font-semibold text-stone-600"
+                disabled={stats.isFetching} onClick={() => void stats.refetch()}>
+                <RefreshCw size={14} className={stats.isFetching ? "animate-spin" : ""} /> Refresh
               </button>
             </div>
-          </form>
-
-          {/* Success Banner if sent */}
-          {lastResult && (
-            <div className='mt-5 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 flex items-start gap-3 animate-in fade-in'>
-              <CheckCircle2 className='w-5 h-5 text-emerald-600 shrink-0 mt-0.5' />
-              <div className='text-xs'>
-                <h5 className='font-black text-emerald-900'>Broadcast results</h5>
-                <p className='mt-0.5 text-emerald-800'>
-                  Dispatched to <strong>{lastResult.targetedUsers}</strong> inboxes.
-                  Push accepted for <strong>{lastResult.pushDelivered ?? 0}</strong> devices. Failed: {lastResult.pushFailed ?? 0}.
-                </p>
-              </div>
+            <div role="radiogroup" aria-labelledby="audience" className="space-y-2">
+              {(["customer", "all"] as const).map(key => (
+                <label key={key} className="flex min-h-12 cursor-pointer items-center gap-2 rounded-xl border border-stone-200 px-3 text-sm has-checked:border-orange-500 has-checked:bg-orange-50">
+                  <input type="radio" name="audience" checked={role === key} onChange={() => setRole(key)}
+                    value={key} className="size-4 shrink-0 accent-orange-700" />
+                  {audiences[key]}
+                  <strong className="ml-auto tabular-nums">{number(key === "customer" ? counts?.totalCustomers : counts?.totalUsers)}</strong>
+                </label>
+              ))}
             </div>
-          )}
-        </div>
-
-        {/* Right: Live Mobile Lockscreen / Notification Preview */}
-        <div className='lg:col-span-5 bg-gradient-to-b from-stone-900 to-stone-950 rounded-[40px] p-6 text-white shadow-2xl border-4 border-stone-800 relative overflow-hidden'>
-          <div className='flex items-center justify-between text-xs text-stone-400 font-bold mb-6 px-1'>
-            <span>12:45</span>
-            <div className='flex items-center gap-1.5'>
-              <span>5G</span>
-              <span>100%</span>
+            <div aria-live="polite" className="mt-2 text-xs leading-5 text-stone-600">
+              {stats.isError ? <span className="text-red-700">Couldn’t load counts. Tap Refresh to try again.</span>
+                : !counts ? "Loading audience…"
+                : !total ? "No accounts in this audience."
+                : role === "customer" ? number(counts.usersWithPush) + " customers have registered for push."
+                : "Includes admins and delivery staff."}
             </div>
           </div>
+          <section className="hidden lg:block">
+            <h2 className="mb-2 font-bold">Preview</h2>
+            <Preview {...draft} />
+          </section>
+          <button type="submit" disabled={!ready} className={primary}>
+            Review &amp; send <ArrowRight size={18} />
+          </button>
+        </aside>
+      </form>
 
-          <div className='text-center my-6'>
-            <h4 className='text-[11px] font-bold tracking-widest uppercase text-stone-400'>Live Mobile Preview</h4>
-            <p className='text-[10px] text-stone-500'>How this notification will appear on the customer's phone</p>
-          </div>
-
-          {/* Swiggy / Zomato style Notification Card */}
-          <div className='bg-white/95 backdrop-blur-md rounded-2xl p-4 text-stone-900 shadow-xl border border-white/40 transform transition-transform hover:scale-[1.02]'>
-            <div className='flex items-center justify-between text-[11px] font-bold text-stone-500 mb-1.5'>
-              <div className='flex items-center gap-1.5'>
-                <div className='w-4 h-4 rounded bg-orange-600 text-white flex items-center justify-center text-[9px] font-black'>
-                  T
+      <Dialog.Root open={open} onOpenChange={value => { if (!value) close(); }}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-[10000] bg-stone-950/45" />
+          <Dialog.Content className="fixed inset-x-0 bottom-0 z-[10001] mx-auto max-h-[94dvh] w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-t-3xl bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] text-stone-900 outline-none sm:bottom-1/2 sm:translate-y-1/2 sm:rounded-3xl">
+            <Dialog.Close disabled={sending} aria-label="Close" className="absolute top-2 right-2 grid size-11 place-items-center rounded-full hover:bg-stone-100"><X size={20} /></Dialog.Close>
+            <Dialog.Title className="pr-8 text-xl font-bold" aria-live="polite">
+              {result ? (result.targetedUsers ? "Sent to inboxes" : "No recipients") : failed ? "Send status unknown" : "Review notification"}
+            </Dialog.Title>
+            <Dialog.Description className="text-sm text-stone-700">
+              {result ? audiences[role] : failed ? "Check whether the notification arrived before sending again. Your draft is saved on this page."
+                : <><strong>{audiences[role]}</strong> · {number(total)} accounts. This will send immediately.</>}
+            </Dialog.Description>
+            {result ? (
+              <>
+                <div role="status" className="space-y-3 rounded-xl bg-stone-50 p-4 text-sm">
+                  <p className="flex items-center gap-2"><CheckCircle2 size={18} className="text-emerald-700" /> Inboxes <b className="ml-auto">{number(result.targetedUsers)}</b></p>
+                  <p className="flex items-center gap-2"><Bell size={18} /> Push accepted <b className="ml-auto">{number(result.pushDelivered)}</b></p>
+                  <p className="flex items-center gap-2"><CircleAlert size={18} /> Push failed <b className="ml-auto">{number(result.pushFailed ?? 0)}</b></p>
                 </div>
-                <span className='font-black text-stone-900 tracking-wide'>TOMMALU</span>
-                <span>•</span>
-                <span>Now</span>
-              </div>
-              <span className='text-[10px] text-orange-600 font-extrabold'>Swiggy/Zomato style</span>
-            </div>
-
-            <h5 className='font-black text-xs text-stone-950 leading-snug'>
-              {title || 'Are you hungry? 😋 Order Now at just ₹99!'}
-            </h5>
-            <p className='text-xs text-stone-600 mt-1 leading-relaxed line-clamp-3 font-medium'>
-              {message || 'Ghar jaisa swadist khana ready hai! Order hot & fresh homemade thali right now on Tommalu.'}
-            </p>
-
-            <div className='mt-3 pt-2 border-t border-stone-100 flex items-center justify-between text-[11px] font-bold text-orange-600'>
-              <span>Tap to order 🍛</span>
-              <span className='text-[10px] bg-orange-100 text-orange-800 px-2 py-0.5 rounded-full font-black'>
-                ₹99 THALI
-              </span>
-            </div>
-          </div>
-
-          {/* Customer Notification Bell List Mockup */}
-          <div className='mt-8 pt-6 border-t border-stone-800'>
-            <div className='flex items-center justify-between text-xs text-stone-400 mb-3 font-bold'>
-              <span>Customer In-App Bell Preview</span>
-              <Bell className='w-3.5 h-3.5 text-orange-400' />
-            </div>
-
-            <div className='bg-stone-800/80 rounded-2xl p-3 border border-stone-700/60 flex items-start gap-3'>
-              <div className='w-9 h-9 rounded-xl bg-orange-500/20 text-orange-400 flex items-center justify-center text-base shrink-0'>
-                🍛
-              </div>
-              <div className='min-w-0 flex-1'>
-                <h6 className='text-xs font-black text-white line-clamp-1'>
-                  {title || 'Are you hungry? 😋'}
-                </h6>
-                <p className='text-[11px] text-stone-300 mt-0.5 line-clamp-2 leading-tight'>
-                  {message}
-                </p>
-                <span className='text-[9px] text-stone-500 block mt-1'>Just now • Unread</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
+                {(result.pushFailed ?? 0) > 0 && <p className="text-sm text-amber-900">Some devices missed the push. Sending again will duplicate inbox messages.</p>}
+                <Dialog.Close className={primary}>Done</Dialog.Close>
+              </>
+            ) : (
+              <>
+                <Preview {...draft} />
+                <div className="text-sm [overflow-wrap:anywhere]">
+                  <span className="text-stone-600">Opens </span><b>{page ?? path}</b>
+                  {page && <p className="mt-0.5 text-xs text-stone-500">{path}</p>}
+                </div>
+                {!failed && (
+                  <button type="button" disabled={sending || !ready} onClick={send} className={primary}>
+                    {sending ? <><LoaderCircle size={18} className="animate-spin" /> Sending…</> : <><Send size={17} /> Send now</>}
+                  </button>
+                )}
+                <Dialog.Close disabled={sending} className="min-h-11 w-full rounded-xl border border-stone-200 text-sm font-semibold">Back to edit</Dialog.Close>
+              </>
+            )}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }
