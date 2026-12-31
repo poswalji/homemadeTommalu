@@ -165,9 +165,9 @@ export default function AdminOrdersPage() {
           >
             <RefreshCw size={17} className={isFetching ? 'animate-spin' : ''} />
           </button>
-          <button onClick={() => setManual(true)} className={primary} title="Create a WhatsApp or offline order">
+          <button onClick={() => setManual(true)} className={primary} title="Add WhatsApp or call order">
             <Plus size={17} />
-            New order
+            Add Order
           </button>
         </div>
       </header>
@@ -296,6 +296,11 @@ export default function AdminOrdersPage() {
               >
                 <div className="flex flex-wrap items-center justify-between gap-1.5 text-xs">
                   <span className="font-bold text-stone-700">#{orderReference(order)}</span>
+                  {['call','whatsapp'].includes((order as any).orderChannel) && (
+                    <span className="rounded-full bg-orange-50 px-2 py-1 font-semibold text-orange-900">
+                      {(order as any).orderChannel === 'call' ? 'Call' : 'WhatsApp'}
+                    </span>
+                  )}
                   {Number.isFinite(date.getTime()) && (
                     <time dateTime={date.toISOString()} className="text-stone-500">
                       {dateFormat.format(date)}
@@ -465,7 +470,7 @@ export default function AdminOrdersPage() {
           </div>
         </DialogContent>
       </Dialog>
-      <AddManualOrderModal isOpen={manual} onClose={() => setManual(false)} onSuccess={() => refetch()} />
+      <AddManualOrderModal isOpen={manual} onClose={() => setManual(false)} onSuccess={() => { clear(); void refetch(); }} />
       <OrderInvoiceModal isOpen={!!invoice} onClose={() => setInvoice(null)} order={invoice} />
     </div>
   );
