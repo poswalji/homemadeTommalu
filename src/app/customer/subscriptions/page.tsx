@@ -29,6 +29,16 @@ const deliveryLabels: Record<string,string> = {
   picked_up:'Picked up', out_for_delivery:'Out for delivery', delivered:'Delivered',
   failed:'Delivery failed', skipped:'Skipped', cancelled:'Cancelled'
 };
+// Old records may contain repeated approvals. Keep distinct decisions and dates.
+function leaveHistory(plan:Plan) {
+  const seen = new Set<string>();
+  return (plan.pauseRequests || []).filter(entry=>{
+    const key=entry.date.slice(0,10)+'/'+entry.status;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 const pending = (plan: Plan) => (plan.pauseRequests || []).filter(p => p.status === 'pending' && p.date.slice(0,10)>=new Date(Date.now()+19800000).toISOString().slice(0,10)).length;
 const limitReached = (plan: Plan) => (plan.pausedDaysUsed || 0) + pending(plan) >= 2;
 
@@ -143,7 +153,7 @@ export default function MySubscriptionsPage() {
                     Days off · {plan.pausedDaysUsed || 0} used · {Math.max(0,2-(plan.pausedDaysUsed || 0)-pending(plan))} left{pending(plan) > 0 && ' · ' + pending(plan) + ' pending'}
                     <ChevronDown size={16} className="ml-auto shrink-0 group-open:rotate-180" />
                   </summary>
-                  {plan.pauseRequests?.length ? plan.pauseRequests.map((p,i) => (
+                  {plan.pauseRequests?.length ? leaveHistory(plan).map((p,i) => (
                     <p key={i} className="flex justify-between pb-3 text-sm">{dateText(p.date)}<span className="font-semibold capitalize">{p.status==='pending' && p.date.slice(0,10)<today ? 'Date passed' : p.status}</span></p>
                   )) : <p className="pb-3 text-sm text-stone-600">No days off requested.</p>}
                 </details>
