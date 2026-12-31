@@ -90,6 +90,12 @@ export function PwaInstallPrompt() {
         };
     }, [deferredPrompt, isIos]);
 
+    useEffect(() => {
+        const root = document.documentElement;
+        root.classList.toggle("tommalu-install-ready", !isInstalled && (isIos || !!deferredPrompt));
+        return () => { root.classList.remove("tommalu-install-ready"); };
+    }, [deferredPrompt, isInstalled, isIos]);
+
     const handleInstallClick = async () => {
         if (!deferredPrompt) {
             if (isIos) {
@@ -109,6 +115,7 @@ export function PwaInstallPrompt() {
                 console.log("[PWA] User dismissed the install prompt");
             }
             setDeferredPrompt(null);
+            setIsInstallable(false);
         } catch (err) {
             console.error("[PWA] Install prompt error:", err);
         }

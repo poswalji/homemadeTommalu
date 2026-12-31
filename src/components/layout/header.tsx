@@ -12,11 +12,13 @@ import {
    User,
    LayoutDashboard,
    CalendarDays,
-
+   ChevronRight,
+   Smartphone,
+   Utensils,
 } from 'lucide-react';
 import Image from 'next/image';
-import { useState, useEffect } from 'react';
-import { useRouter, usePathname } from 'next/navigation';
+import { useState, useEffect, useRef } from 'react';
+import { usePathname } from 'next/navigation';
 import { useAuth } from '@/providers/auth-provider';
 
 import { useLogout } from '@/hooks/api/use-auth';
@@ -37,7 +39,7 @@ export function Header() {
    const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
    const [isCartOpen, setIsCartOpen] = useState(false);
-   const router = useRouter();
+   const menu = useRef<HTMLDialogElement>(null);
    const pathname = usePathname();
    const { isAuthenticated, user } = useAuth();
    const { cartCount } = useApp();
@@ -50,7 +52,33 @@ export function Header() {
    const showBar = isCustomerPage || (customer && (pathname === '/' || pathname === '/homemade'));
    const isCurrent = (href: string) => pathname === href ||
       (href !== '/customer' && href !== '/' && pathname?.startsWith(href + '/'));
-   useEffect(() => { setMobileMenuOpen(false); }, [pathname]);
+   const closeMenu = () => menu.current?.close();
+   useEffect(() => { menu.current?.close(); }, [pathname]);
+   const accountLinks = [
+      { name: 'My Orders', href: '/customer/orders', icon: ShoppingBag },
+      { name: 'My Profile', href: '/customer/profile', icon: User },
+      { name: 'My Subscriptions', href: '/customer/subscriptions', icon: CalendarDays },
+      { name: 'Account Overview', href: '/customer', icon: LayoutDashboard },
+   ];
+   const shopLinks = [
+      { name: 'Place Order', href: '/homemade', icon: Utensils },
+      { name: 'Browse Plans', href: '/#subscription-plans', icon: CalendarDays },
+      { name: 'Home', href: '/', icon: Home },
+   ];
+   const renderLink = ({name, href, icon: Icon}: (typeof shopLinks)[number]) => {
+      const requiresLogin = !isAuthenticated && href.startsWith('/customer');
+      const active = !requiresLogin && isCurrent(href);
+      return (
+         <Link key={href} href={requiresLogin ? '/login?returnUrl=' + encodeURIComponent(href) : href}
+            prefetch={false} onClick={closeMenu} aria-current={active ? 'page' : undefined}
+            className={cn('flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 text-sm font-semibold hover:bg-orange-50 focus-visible:outline-orange-700',
+               active ? 'bg-orange-50 text-orange-900' : 'text-stone-800')}>
+            <Icon size={20} className="shrink-0 text-orange-700" aria-hidden="true" />
+            {name}
+            <ChevronRight size={17} className="ml-auto text-stone-400" aria-hidden="true" />
+         </Link>
+      );
+   };
 
    return (
       <>
@@ -63,7 +91,7 @@ export function Header() {
                   <Image
                      src='/logo.png'
                      alt='Tommalu'
-                     className={showBar ? 'w-24 object-contain pt-3 sm:w-[120px]' : 'object-contain pt-3'}
+                     className='w-24 object-contain pt-3 sm:w-[120px]'
                      width={120}
                      height={32}
                      priority
@@ -100,14 +128,14 @@ export function Header() {
                         {customer && (
                            <>
                               <Link href='/customer/orders' className='rounded-xl bg-orange-50 px-3 py-2 font-bold text-orange-800'>Orders</Link>
-                              <Link href='/customer' className='font-medium text-stone-800'>Dashboard</Link>
+                              <Link href='/customer/profile' className='font-medium text-stone-800'>My Profile</Link>
                            </>
                         )}
                      </>
                   ) : null}
                </nav>
 
-               <div className={showBar ? 'flex items-center gap-1 sm:gap-3' : 'flex items-center space-x-3'}>
+               <div className='flex items-center gap-1 lg:gap-3'>
                   {/* Notification Bell (Swiggy / Zomato style) */}
                    <NotificationBell />
 
@@ -127,127 +155,67 @@ export function Header() {
                      )}
                   </button>
                  
-                  {!isAuthenticated ? (
-                     <>
-                        <Button
-                           onClick={() => router.push('/register')}
-                           variant='default'
-                           className='hidden md:inline-flex'>
-                           Get Started
-                        </Button>
-                     </>
-                  ) : (
-                     <>
-                        <Button
-                           onClick={() => logout.mutate()}
-                           variant='ghost'
-                           className='hidden md:inline-flex'>
-                           <LogOut className='h-4 w-4 mr-2' /> Logout
-                        </Button>
-                     </>
+                  {!isAuthenticated && (
+                     <Link href="/login" className="hidden min-h-11 items-center rounded-xl bg-orange-700 px-4 text-sm font-bold text-white md:inline-flex">
+                        Sign in
+                     </Link>
                   )}
-
-                  {/* Mobile Menu Button */}
-                  <Button
-                     variant='ghost'
-                     size='icon'
-                     className='md:hidden'
-                     aria-label={mobileMenuOpen ? 'Close menu' : 'Open menu'}
-                     aria-expanded={mobileMenuOpen}
-                     onClick={() => setMobileMenuOpen(!mobileMenuOpen)}>
-                     {mobileMenuOpen ? (
-                        <X className='h-6 w-6' />
-                     ) : (
-                        <Menu className='h-6 w-6' />
-                     )}
-                  </Button>
+                  <button type="button" aria-label="Open menu" aria-controls="tommalu-menu"
+                     aria-haspopup="dialog" aria-expanded={mobileMenuOpen}
+                     onClick={() => { menu.current?.showModal(); setMobileMenuOpen(true); }}
+                     className="inline-flex size-11 shrink-0 items-center justify-center rounded-xl border border-stone-200 bg-white text-stone-900 hover:bg-orange-50">
+                     <Menu size={23} />
+                  </button>
                </div>
             </div>
+         </header>
 
-            {/* Mobile Menu - All Pages */}
-            {mobileMenuOpen && (
-               <div className='md:hidden max-h-[calc(100dvh-9rem)] overflow-y-auto border-t bg-white'>
-                  <nav className='flex flex-col px-4 py-4 space-y-1'>
-                     {!showBar && customer && (
-                        <Link href='/customer/orders' onClick={() => setMobileMenuOpen(false)}
-                           className='flex items-center gap-3 rounded-xl bg-orange-50 p-3 font-bold text-orange-800'>
-                           <ShoppingBag size={20} /> My orders
-                        </Link>
-                     )}
-                     {!showBar && (<Link
-                        href='/'
-                        className='flex items-center gap-3 px-3 py-3 text-base font-medium text-gray-700 rounded-lg hover:bg-gray-50 hover:text-gray-900 transition-colors'
-                        onClick={() => setMobileMenuOpen(false)}>
-                        <Home className='w-5 h-5 text-gray-500' />
-                        Home
-                     </Link>)}
-                     <Link
-                        href='/homemade'
-                        className='flex items-center gap-3 px-3 py-3 text-base font-medium text-gray-700 rounded-lg hover:bg-gray-50 hover:text-gray-900 transition-colors'
-                        onClick={() => setMobileMenuOpen(false)}>
-                        <div className='w-5 h-5 flex items-center justify-center text-xl'>🍽️</div>
-                        Place Order
-                     </Link>
-                     <Link
-                        href='/#subscription-plans'
-                        className='flex items-center gap-3 px-3 py-3 text-base font-medium text-gray-700 rounded-lg hover:bg-gray-50 hover:text-gray-900 transition-colors'
-                        onClick={() => setMobileMenuOpen(false)}>
-                        <CalendarDays className='w-5 h-5 text-gray-500' />
-                        Subscription Plans
-                     </Link>
-                     <button
-                        type="button"
-                        onClick={() => {
-                           setMobileMenuOpen(false);
-                           if (typeof window !== 'undefined') {
-                              window.dispatchEvent(new CustomEvent('open-pwa-install'));
-                           }
-                        }}
-                        className="w-full flex items-center gap-3 px-3 py-3 text-base font-bold text-orange-700 bg-orange-50 rounded-lg hover:bg-orange-100 transition-colors cursor-pointer text-left"
-                     >
-                        <div className="w-5 h-5 flex items-center justify-center text-lg">📲</div>
-                        Install Tommalu App
-                     </button>
-
-                     <div className='pt-4 border-t space-y-2'>
-                        {!isAuthenticated ? (
-                           <>
-                              <Button
-                                 onClick={() => {
-                                    router.push('/register');
-                                    setMobileMenuOpen(false);
-                                 }}
-                                 variant='default'
-                                 className='w-full'>
-                                 Sign Up
-                              </Button>
-                             
-                           </>
-                        ) : (
-                           <div className='flex justify-between space-x-2'>
-                              {!showBar || user?.role !== 'customer' ? (
-                                 <Link href={user?.role === 'admin' ? '/admin' : '/customer'}
-                                    onClick={() => setMobileMenuOpen(false)}
-                                    className='flex min-h-11 flex-1 items-center justify-center rounded-xl border font-bold'>
-                                    Dashboard
-                                 </Link>
-                              ) : null}
-                              <Button
-                                 onClick={() => {
-                                    logout.mutate();
-                                    setMobileMenuOpen(false);
-                                 }}
-                                 variant='ghost'
-                                 className='flex-1'>
-                                 Logout
-                              </Button>
-                           </div>
-                        )}
-                     </div>
-                  </nav>
+         <dialog ref={menu} id="tommalu-menu" aria-labelledby="menu-title"
+            onClose={() => setMobileMenuOpen(false)}
+            onClick={e => { if (e.target === e.currentTarget) closeMenu(); }}
+            className="fixed inset-0 m-0 ml-auto h-[100dvh] max-h-none w-[min(92vw,23rem)] max-w-none overflow-y-auto overscroll-contain border-0 bg-white p-0 text-stone-900 shadow-2xl backdrop:bg-stone-950/40">
+            <div className="min-h-full pb-[calc(1rem+env(safe-area-inset-bottom))]">
+               <div className="sticky top-0 z-10 flex items-center justify-between border-b border-stone-100 bg-white px-4 py-2">
+                  <h2 id="menu-title" className="text-xl font-bold tracking-tight">Tommalu</h2>
+                  <button type="button" aria-label="Close menu" onClick={closeMenu}
+                     className="flex size-11 items-center justify-center rounded-full bg-stone-100">
+                     <X size={20} />
+                  </button>
                </div>
-            )}
-         </header >
+               <nav aria-label="Main menu" className="px-3">
+                  {!isAuthenticated && (
+                     <div className="grid grid-cols-2 gap-2 pt-4 text-center text-sm font-bold">
+                        <Link href="/login" onClick={closeMenu} className="rounded-xl bg-orange-700 px-2 py-3 text-white">Sign in</Link>
+                        <Link href="/register" onClick={closeMenu} className="rounded-xl border border-orange-200 px-2 py-3 text-orange-800">Sign up</Link>
+                     </div>
+                  )}
+                  <div className="border-b border-stone-100 py-3">
+                     {user?.role === 'admin'
+                        ? renderLink({ name: 'Admin Dashboard', href: '/admin', icon: LayoutDashboard })
+                        : <>
+                           <h3 className="px-3 pb-1 text-xs font-bold uppercase tracking-wider text-stone-500">My account</h3>
+                           {accountLinks.map(renderLink)}
+                        </>}
+                  </div>
+                  <div className="border-b border-stone-100 py-3">
+                     <h3 className="px-3 pb-1 text-xs font-bold uppercase tracking-wider text-stone-500">Order food</h3>
+                     {shopLinks.map(renderLink)}
+                  </div>
+                  <button type="button" onClick={() => {
+                     closeMenu();
+                     window.dispatchEvent(new CustomEvent('open-pwa-install'));
+                  }} className="mt-3 hidden [.tommalu-install-ready_&]:flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold hover:bg-stone-50">
+                     <Smartphone size={20} /> Install Tommalu App
+                  </button>
+                  {isAuthenticated && (
+                     <button type="button" disabled={logout.isPending} onClick={() => { closeMenu(); logout.mutate(); }}
+                        className="flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-sm font-semibold text-red-700 hover:bg-red-50">
+                        <LogOut size={20} /> Logout
+                     </button>
+                  )}
+               </nav>
+            </div>
+         </dialog>
 
          {/* Customer Sidebar - Desktop */}
          {
@@ -330,3 +298,4 @@ export function Header() {
        </>
    );
 }
+
