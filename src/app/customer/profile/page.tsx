@@ -1,5 +1,6 @@
 'use client';
 
+import { PhoneLogin, usePhoneConfig } from '@/components/auth/PhoneLogin';
 import { useState, useEffect } from 'react';
 import { useAuthMe, useUpdateProfile, useChangePassword } from '@/hooks/api';
 import { AddressManager } from '@/components/customer/address-manager';
@@ -10,6 +11,7 @@ import Link from 'next/link';
 export default function CustomerProfilePage() {
   const [view, setView] = useState("Details");
   const { data: authData, isLoading, isError, refetch } = useAuthMe();
+  const phoneConfig = usePhoneConfig();
   const updateProfile = useUpdateProfile();
   const changePassword = useChangePassword();
 
@@ -107,7 +109,7 @@ export default function CustomerProfilePage() {
           </span>
           <div className="min-w-0 wrap-anywhere">
             <h2 className="text-lg font-bold">{user.name}</h2>
-            <p className="text-sm text-orange-100">{user.email}</p>
+            <p className="text-sm text-orange-100">{user.email || user.verifiedMobile}</p>
           </div>
         </div>
         {user.tokens != null && (
@@ -140,7 +142,7 @@ export default function CustomerProfilePage() {
                     onChange={e => setProfileData({...profileData,name:e.target.value})} />
                 </label>
                 <label className="min-w-0 text-sm font-semibold">Mobile number
-                  <input id="phone" type="tel" autoComplete="tel" className={field} placeholder="Your phone number" value={profileData.phone}
+                  <input readOnly={!!user.verifiedMobile} id="phone" type="tel" autoComplete="tel" className={field} placeholder="Your phone number" value={profileData.phone}
                     onChange={e => setProfileData({...profileData,phone:e.target.value})} />
                 </label>
               </div>
@@ -151,7 +153,10 @@ export default function CustomerProfilePage() {
               </button>
             </form>
           </section>
-          <details className={panel + ' group'}>
+          {phoneConfig.data && user.role === 'customer' && (user.verifiedMobile ?
+            <p className="text-sm font-semibold text-green-800">Verified mobile · +91 {user.verifiedMobile}</p>
+            : <PhoneLogin link phone={profileData.phone} name={profileData.name}/>)}
+          {user.email && <details className={panel + ' group'}>
             <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 font-bold">
               <LockKeyhole size={18} className="text-orange-700" />Change password<ChevronDown size={16} className="ml-auto group-open:rotate-180" />
             </summary>
@@ -167,7 +172,7 @@ export default function CustomerProfilePage() {
               {passwordSuccess && <p role="status" className="text-sm text-green-800">Password updated.</p>}
               <button type="submit" disabled={changePassword.isPending} className={submit}>{changePassword.isPending ? 'Updating…' : 'Update password'}</button>
             </form>
-          </details>
+          </details>}
         </>
       ) : view === 'Addresses' ? <AddressManager /> : <DisputeManager />}
     </div>

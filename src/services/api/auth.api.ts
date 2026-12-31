@@ -52,6 +52,7 @@ export interface User {
   email: string;
   role: UserRole;
   phone?: string;
+  verifiedMobile?: string;
   addresses?: Address[];
   emailVerified?: boolean;
   avatar?: string; // Backend may return avatar for Google users

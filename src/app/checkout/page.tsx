@@ -1,5 +1,6 @@
 "use client";
 
+import { PhoneLogin, usePhoneConfig } from "@/components/auth/PhoneLogin";
 import { useApp } from "@/context/app-context";
 import { apiClient } from "@/lib/axios";
 import { useState, useEffect, useRef, useMemo } from "react";
@@ -50,6 +51,9 @@ export default function CheckoutPage() {
 }
 
 function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/auth.api').User | null}) {
+    const phoneConfig = usePhoneConfig();
+    const phoneRequired = phoneConfig.data === true && (!user || user.role === 'customer');
+    const verifyFirst = phoneRequired && !user?.verifiedMobile;
     const STORAGE_PROFILE_KEY = 'tommalu_saved_delivery_profile:' + scope;
     const STORAGE_ADDRESSES_KEY = 'tommalu_saved_addresses_list:' + scope;
     const storage = () => scope==='guest' ? sessionStorage : localStorage;
@@ -327,7 +331,11 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
         try {
             const savedHidden = JSON.parse(storage().getItem(STORAGE_ADDRESSES_KEY+'.hidden') || '[]');
             if (Array.isArray(savedHidden)) hidden.current = new Set(savedHidden);
-            const rawProfile = storage().getItem(STORAGE_PROFILE_KEY);
+            // Transfer only this checkout's delivery draft after a guest signs in.
+            const transfer = 'verified-checkout:' + scope;
+            const guestDraft = sessionStorage.getItem(transfer);
+            sessionStorage.removeItem(transfer);
+            const rawProfile = guestDraft || storage().getItem(STORAGE_PROFILE_KEY);
             const rawAddresses = storage().getItem(STORAGE_ADDRESSES_KEY);
             let profileData: any = null;
             let localList: SavedAddressItem[] = [];
@@ -448,6 +456,10 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
         setSelectedAddressId("");
         setIsCustomAddressMode(true);
     }, [orderDetails?.renewalContact]);
+
+    useEffect(() => {
+        if (phoneRequired && user?.verifiedMobile) setPhone(user.verifiedMobile);
+    }, [phoneRequired, user?.verifiedMobile, orderDetails?.renewalContact]);
 
     // Auto-fill referral code from local storage
     useEffect(() => {
@@ -678,7 +690,17 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
     }
 
     const handleConfirm = async () => {
-        if (closed || isSubmitting || isApplyingCoupon) return;
+        if (closed || isSubmitting || isApplyingCoupon || phoneConfig.isLoading) return;
+        if (verifyFirst || (phoneRequired && user?.verifiedMobile !== phone.trim())) {
+            if (!/^[6-9]\d{9}$/.test(phone.replace(/\D/g,"").replace(/^91(?=\d{10}$)/,""))) {
+                setEditing(true);
+                toast.error("Enter your mobile number");
+                requestAnimationFrame(() => document.getElementById('phone')?.focus());
+            } else {
+                document.getElementById('phone-login')?.scrollIntoView({block:'center',behavior:'smooth'});
+            }
+            return;
+        }
         const effectiveArea = area || detectAreaFromText(address) || "Nims";
         const cleanName = (name || "").trim();
         const cleanPhone = (phone || "").trim();
@@ -893,9 +915,9 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
     });
     const discount = appliedDiscount || tokenDiscount;
     const deliveryReady = name.trim() && address.trim() && /^\d{10}$/.test(phone.trim());
-    const compact = deliveryReady && !editing && (hasLoadedProfile || selectedAddressId || orderDetails.renewalContact);
+    const compact = !verifyFirst && deliveryReady && !editing && (hasLoadedProfile || selectedAddressId || orderDetails.renewalContact);
     const online = paymentMethod === "online" && finalAmountToPay > 0;
-    const action = online ? "Pay now" : orderDetails.renewedFrom ? "Request renewal"
+    const action = verifyFirst ? "Verify mobile" : online ? "Pay now" : orderDetails.renewedFrom ? "Request renewal"
         : isSubscription ? "Subscribe" : "Place order";
     const panel = "min-w-0 rounded-2xl border border-stone-200 bg-white p-4 shadow-xs sm:rounded-3xl sm:p-6";
     const heading = "flex items-center gap-2 text-lg font-bold tracking-tight text-[#301b10]";
@@ -1023,9 +1045,9 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                                                 onChange={e => {setName(e.target.value); updateAndSaveProfile({name:e.target.value});}} />
                                         </label>
                                         <label className="min-w-0">Mobile number
-                                            <input id="phone" type="tel" inputMode="numeric" autoComplete="tel-national" maxLength={10} required
+                                            <input readOnly={phoneRequired && !!user?.verifiedMobile} id="phone" type="tel" inputMode="numeric" autoComplete="tel-national" required
                                                 value={phone} className={field} placeholder="10-digit mobile number"
-                                                onChange={e => {if (!isSubscription && appliedDiscount) handleRemoveDiscount(); setPhone(e.target.value); updateAndSaveProfile({phone:e.target.value});}} />
+                                                onChange={e => {if (!isSubscription && appliedDiscount) handleRemoveDiscount(); const digits = e.target.value.replace(/\D/g,'').replace(/^91(?=\d{10}$)/,'').slice(0,10); setPhone(digits); updateAndSaveProfile({phone:digits});}} />
                                         </label>
                                         <label className="min-w-0 sm:col-span-2">Area or campus
                                             <select className={field} id="area" value={area || "Nims"} onChange={e => {
@@ -1062,6 +1084,17 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                                     {editing && deliveryReady && <button className="min-h-11 w-full cursor-pointer rounded-xl bg-stone-100 font-semibold" onClick={() => setEditing(false)}>Done</button>}
                                 </div>
                             )}
+                            {verifyFirst && <PhoneLogin phone={phone} name={name} link={!!user}
+                                beforeLogin={account => {
+                                    if (!user) {
+                                        const key = 'verified-checkout:' + (account._id || account.id);
+                                        sessionStorage.setItem(key,JSON.stringify({name,phone,area,address,locationLink,paymentMethod}));
+                                        saveCheckout({...orderDetails,specialInstructions});
+                                    }
+                                }}
+                                onSuccess={() => toast.success("Mobile verified. Review your order before payment.")} />}
+                            {phoneRequired && user?.verifiedMobile && <p className="flex items-center gap-1 text-sm font-semibold text-green-800">
+                                <ShieldCheck size={16}/> Mobile verified</p>}
                         </section>
                     </div>
                     <div className="min-w-0 space-y-4 lg:sticky lg:top-5">
@@ -1117,7 +1150,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                                     <p className="text-xs font-semibold text-stone-600">{online ? "Pay online" : finalAmountToPay ? "On delivery" : "Total"}</p>
                                     <strong className="text-xl tabular-nums">{money(finalAmountToPay)}</strong>
                                 </div>
-                                <button type="button" disabled={!!closed || isSubmitting || isApplyingCoupon} onClick={handleConfirm}
+                                <button type="button" disabled={!!closed || isSubmitting || isApplyingCoupon || phoneConfig.isLoading} onClick={handleConfirm}
                                     className="flex min-h-12 min-w-0 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#c94208] px-3 py-2 font-bold text-white hover:bg-orange-800 disabled:opacity-60">
                                     {closed ? closed : isSubmitting ? <><Loader2 size={17} className="animate-spin" /> Processing…</>
                                         : <>{action}<span className="hidden lg:inline">· {money(finalAmountToPay)}</span><ChevronRight size={18} /></>}
