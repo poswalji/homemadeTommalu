@@ -37,7 +37,8 @@ export default function AdminLoginPage() {
                 }
                 // Redirect to admin dashboard
                 const returnUrl = searchParams?.get('returnUrl');
-                router.push(returnUrl || '/admin/homemade-food');
+                router.replace(returnUrl?.startsWith('/admin/') && !returnUrl.includes('\\')
+                  ? returnUrl : '/admin/homemade-food');
             } else {
                 setError('Login failed. Please check your credentials.');
             }

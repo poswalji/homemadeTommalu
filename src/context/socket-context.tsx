@@ -7,6 +7,7 @@ import { ref, onValue, off, query, orderByChild, limitToLast, Query } from 'fire
 import { db } from '@/config/firebase.config';
 import { useQueryClient } from '@tanstack/react-query';
 import { queryKeys } from '@/config/query.config';
+import { showReviewAlert } from '@/lib/review-alert';
 import { showOrderAlert } from '@/lib/order-alert';
 import { toast } from 'sonner';
 
@@ -164,6 +165,14 @@ export const SocketProvider: React.FC<SocketProviderProps> = ({ children }) => {
     }
 
     notificationsToProcess.forEach((notif) => {
+      if (['review_created', 'review_replied'].includes(notif.data?.type)) {
+        const data = notif.data;
+        if (Number(notif.timestamp) >= Date.now() - 120000 && !data.read &&
+            (data.type === 'review_created' ? userRole === 'admin' : userRole === 'customer')) {
+          showReviewAlert(data, data.title, data.message);
+        }
+        return;
+      }
       // onValue sends the entire last page again after every write.
       if (userRole === 'customer') {
         const key = 'customer:' + userId + ':' + notif.key;

@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { useReviewNotice } from '@/hooks/use-review-notice';
 import { ChevronLeft, ChevronRight, MessageSquareText, Pencil, RefreshCw, Reply, Star } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAdminReply, useAllReviews } from '@/hooks/api/use-reviews';
@@ -106,12 +108,18 @@ function ReviewCard({ review, onSaved }: { review: Review; onSaved: () => void }
 }
 
 export default function AdminReviewsPage() {
+  const reviewId = useSearchParams()?.get('reviewId') ?? undefined;
+  return <AdminReviews key={reviewId || 'list'} reviewId={reviewId} />;
+}
+
+function AdminReviews({ reviewId }: { reviewId?: string }) {
   const [tab, setTab] = useState<Tab>('all');
   const [rating, setRating] = useState(0);
   const [page, setPage] = useState(1);
   const { data, isLoading, isFetching, isError, refetch } = useAllReviews({
-    page, limit: 15, rating: rating || undefined, reply: tab === 'all' ? undefined : tab,
+    reviewId, page, limit: 15, rating: rating || undefined, reply: tab === 'all' ? undefined : tab,
   });
+  useReviewNotice(data?.data[0]?._id || data?.data[0]?.id);
   const stats = data?.summary;
   const pages = data?.pagination.totalPages || 0;
   const move = (next: number) => {
@@ -126,6 +134,9 @@ export default function AdminReviewsPage() {
         <button type="button" aria-label="Refresh reviews" className="grid size-11 shrink-0 place-items-center rounded-xl border border-stone-200 bg-white"
           onClick={() => refetch()} disabled={isFetching}><RefreshCw size={17} className={isFetching ? 'animate-spin' : ''} /></button>
       </header>
+      {reviewId ? (
+        <Link href="/admin/reviews" className={secondary}><ChevronLeft size={16} /> All reviews</Link>
+      ) : <>
       <div className="flex items-center justify-between gap-2 rounded-2xl border border-orange-100 bg-orange-50 px-4 py-3 sm:px-5">
         <div>
           <div className="flex items-center gap-1.5 font-bold text-orange-950">
@@ -152,13 +163,14 @@ export default function AdminReviewsPage() {
           {[5,4,3,2,1].map(score => <option key={score} value={score}>{score} {score === 1 ? 'star' : 'stars'}</option>)}
         </select>
       </div>
+      </>}
       {isLoading ? <p role="status" className="py-8 text-center text-sm">Loading reviews…</p> :
         isError ? <div role="alert" className="space-y-3 rounded-2xl bg-white p-6 text-center">
           <p>Couldn’t load reviews.</p><button type="button" className={secondary} onClick={() => refetch()}>Try again</button>
         </div> :
         !data?.data.length ? <div className="rounded-2xl border border-stone-200 bg-white p-8 text-center text-stone-600">
           <MessageSquareText size={26} className="mx-auto mb-3 text-orange-700" />
-          {tab === 'pending' && !rating ? 'No reviews awaiting a reply.' : 'No reviews found.'}
+          {reviewId ? 'This review is no longer available.' : tab === 'pending' && !rating ? 'No reviews awaiting a reply.' : 'No reviews found.'}
         </div> :
         data.data.map(review => <ReviewCard key={review._id || review.id} review={review} onSaved={() => {
           if (tab === 'pending' && data.data.length === 1 && page > 1) move(page - 1);
