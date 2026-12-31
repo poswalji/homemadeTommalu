@@ -1,5 +1,5 @@
 'use client';
-
+import { regularMenu, sidesOnly } from '@/utils/regularMenu';
 import React, { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { format, addDays, subDays } from 'date-fns';
@@ -95,23 +95,21 @@ function dailySides(value: string) {
 }
 
 function DailySides({
+  draft, setDraft,
   lunch,
   dinner,
   onChange,
 }: {
+  draft: string;
+  setDraft: (value: string) => void;
   lunch: string;
   dinner: string;
   onChange: (lunch: string, dinner: string) => void;
 }) {
-  const [draft, setDraft] = useState('');
   const [target, setTarget] = useState('both');
   const meals = { lunch: dailySides(lunch), dinner: dailySides(dinner) };
   const rows = new Map([...meals.dinner, ...meals.lunch]);
-  const groups = [
-    { label: 'Both meals', keys: [...meals.lunch.keys()].filter((k) => meals.dinner.has(k)) },
-    { label: 'Lunch only', keys: [...meals.lunch.keys()].filter((k) => !meals.dinner.has(k)) },
-    { label: 'Dinner only', keys: [...meals.dinner.keys()].filter((k) => !meals.lunch.has(k)) },
-  ];
+
   const emit = () => onChange([...meals.lunch.values()].join(', '), [...meals.dinner.values()].join(', '));
   const add = () => {
     const items = dailySides(draft);
@@ -129,22 +127,8 @@ function DailySides({
       <summary className="cursor-pointer list-none min-h-11">
         <span className="flex items-center justify-between text-sm font-bold">
           Side dishes
-          <span className="text-orange-800 group-open:hidden">Edit items</span>
-          <span className="hidden text-orange-800 group-open:inline">Done</span>
-        </span>
-        <span className="mt-2 grid gap-1 text-sm group-open:hidden">
-          {groups.map(
-            ({ label, keys }) =>
-              keys.length > 0 && (
-                <span key={label} className="grid grid-cols-[5rem_1fr] gap-2">
-                  <span className="text-xs font-medium leading-5 text-stone-500">{label}</span>
-                  <span className="min-w-0 break-words text-stone-800">
-                    {keys.map((k) => rows.get(k)).join(' · ')}
-                  </span>
-                </span>
-              ),
-          )}
-          {!rows.size && 'No items added'}
+          <span className="text-orange-800 group-open:hidden">Change</span>
+          <span className="hidden text-orange-800 group-open:inline">Close</span>
         </span>
       </summary>
       <table className="mt-3 w-full table-fixed text-sm">
@@ -355,8 +339,7 @@ export function DailyMenuEditor() {
 }
 function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; setDate: (date: Date) => void }) {
   const sunday = date.getDay() === 0;
-  const [section, setSection] = useState(sunday ? 'Sunday' : 'Daily menu');
-  const [previewSlot, setPreviewSlot] = useState<Slot>('lunch');
+
   const { data: menuData, isLoading: isMenuLoading, refetch } = useDailyMenu(dateStr);
   const [baseline, setBaseline] = useState('');
   const updateMenu = useUpdateDailyMenu();
@@ -379,15 +362,6 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
     regularImage: '/thali-regular.jpg',
     regularDinnerImage: '/thali-regular.jpg',
     regularDescription: 'Daily comfort meal with home-style goodness',
-    regularUniqueItems: '',
-    regularChecklist: [
-      { id: 'reg-sabji', name: 'Seasonal Sabji', checked: true, tag: 'Sabji' },
-      { id: 'reg-roti', name: '4 Ghee Roti', checked: true, tag: 'Roti' },
-      { id: 'reg-dal', name: 'Dal Tadka', checked: true, tag: 'Dal' },
-      { id: 'reg-rice', name: 'Steamed Rice', checked: true, tag: 'Rice' },
-      { id: 'reg-salad', name: 'Green Salad', checked: true, tag: 'Salad' },
-      { id: 'reg-chach', name: 'Desi Chach', checked: true, tag: 'Beverage' },
-    ] as ThaliChecklistItem[],
 
     desiPrice: 119,
     desiAvailable: false,
@@ -452,7 +426,8 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
 
   const [menuForm, setMenuForm] = useState(defaultForm);
 
-  const isDirty = !!baseline && JSON.stringify(menuForm) !== baseline;
+  const [draft, setDraft] = useState('');
+  const isDirty = !!baseline && (!!draft.trim() || JSON.stringify(menuForm) !== baseline);
   useEffect(() => {
     if (!isDirty) return;
     const guard = (e: BeforeUnloadEvent) => {
@@ -463,22 +438,20 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
     return () => window.removeEventListener('beforeunload', guard);
   }, [isDirty]);
   const [newChecklistInputs, setNewChecklistInputs] = useState<{
-    regular: string;
+
     desiSpecial: string;
     paneerSpecial: string;
   }>({
-    regular: '',
+
     desiSpecial: '',
     paneerSpecial: '',
   });
 
   // Checkbox toggling handler for items in a thali checklist
-  const toggleItemChecked = (thaliKey: 'regular' | 'desiSpecial' | 'paneerSpecial', itemId: string) => {
+  const toggleItemChecked = (thaliKey: 'desiSpecial' | 'paneerSpecial', itemId: string) => {
     setMenuForm((prev) => {
       const listKey =
-        thaliKey === 'regular'
-          ? 'regularChecklist'
-          : thaliKey === 'desiSpecial'
+        thaliKey === 'desiSpecial'
             ? 'desiChecklist'
             : 'paneerChecklist';
       const currentList = prev[listKey] || [];
@@ -488,12 +461,10 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
   };
 
   // Remove item completely from a thali checklist
-  const removeItemFromChecklist = (thaliKey: 'regular' | 'desiSpecial' | 'paneerSpecial', itemId: string) => {
+  const removeItemFromChecklist = (thaliKey: 'desiSpecial' | 'paneerSpecial', itemId: string) => {
     setMenuForm((prev) => {
       const listKey =
-        thaliKey === 'regular'
-          ? 'regularChecklist'
-          : thaliKey === 'desiSpecial'
+        thaliKey === 'desiSpecial'
             ? 'desiChecklist'
             : 'paneerChecklist';
       const currentList = prev[listKey] || [];
@@ -503,12 +474,10 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
   };
 
   // Check all or uncheck all items in a thali checklist
-  const setAllChecked = (thaliKey: 'regular' | 'desiSpecial' | 'paneerSpecial', checked: boolean) => {
+  const setAllChecked = (thaliKey: 'desiSpecial' | 'paneerSpecial', checked: boolean) => {
     setMenuForm((prev) => {
       const listKey =
-        thaliKey === 'regular'
-          ? 'regularChecklist'
-          : thaliKey === 'desiSpecial'
+        thaliKey === 'desiSpecial'
             ? 'desiChecklist'
             : 'paneerChecklist';
       const currentList = prev[listKey] || [];
@@ -518,15 +487,13 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
   };
 
   // Add a new unique item to a thali checklist
-  const addNewItemToChecklist = (thaliKey: 'regular' | 'desiSpecial' | 'paneerSpecial') => {
+  const addNewItemToChecklist = (thaliKey: 'desiSpecial' | 'paneerSpecial') => {
     const rawName = newChecklistInputs[thaliKey]?.trim();
     if (!rawName) return;
 
     setMenuForm((prev) => {
       const listKey =
-        thaliKey === 'regular'
-          ? 'regularChecklist'
-          : thaliKey === 'desiSpecial'
+        thaliKey === 'desiSpecial'
             ? 'desiChecklist'
             : 'paneerChecklist';
       const currentList = prev[listKey] || [];
@@ -549,12 +516,10 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
   };
 
   // Re-sync checklist candidate items from Daily Shared Menu setup (Section 1)
-  const syncFromSharedMenu = (thaliKey: 'regular' | 'desiSpecial' | 'paneerSpecial') => {
+  const syncFromSharedMenu = (thaliKey: 'desiSpecial' | 'paneerSpecial') => {
     setMenuForm((prev) => {
       const listKey =
-        thaliKey === 'regular'
-          ? 'regularChecklist'
-          : thaliKey === 'desiSpecial'
+        thaliKey === 'desiSpecial'
             ? 'desiChecklist'
             : 'paneerChecklist';
       const fallbackSabji =
@@ -606,16 +571,8 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
       let loadedRotiQty = Number(wm.defaultRotiQty || prod.defaultRotiQty || 4);
 
       // Extract shared accompaniments
-      const parseAccList = (items: any, fallback: string) => {
-        if (!items) return fallback;
-        if (Array.isArray(items)) {
-          // Filter out roti strings so roti stays cleanly in its dedicated settings
-          const filtered = items.filter((i) => !String(i).toLowerCase().includes('roti'));
-          return filtered.join(', ');
-        }
-        return String(items);
-      };
-
+      const parseAccList = (items: string[] | string | undefined, fallback: string) =>
+        sidesOnly(items ?? fallback, loadedRotiName).join(', ');
       const lunchAcc = parseAccList(
         prod.lunchItems || wm.lunchItems,
         'Dal Tadka, Steamed Rice, Green Salad, Desi Chach',
@@ -627,7 +584,7 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
       const lunchSabjiStr = wm.lunchSabji || prod.lunchSabji || '';
 
       const getUniqueItemsString = (
-        thaliKey: 'regular' | 'desiSpecial' | 'paneerSpecial',
+        thaliKey: 'desiSpecial' | 'paneerSpecial',
         defaultFallback: string,
       ) => {
         const thaliObj = thalis[thaliKey];
@@ -641,18 +598,11 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
         return defaultFallback;
       };
 
-      const regularUnique = getUniqueItemsString('regular', '');
+
       const desiUnique = getUniqueItemsString('desiSpecial', 'Boondi Raita, Lahsun Chutney, 5 Ghee Roti');
       const paneerUnique = getUniqueItemsString('paneerSpecial', 'Boondi Raita, 1 Gulab Jamun');
 
       // Build initial checklists: uses saved thali items if available, or builds from shared setup
-      const regChecklist = buildChecklistFromSavedOrDefaults(
-        thalis.regular?.items,
-        '1 Seasonal Sabji',
-        defaultRotiStr,
-        lunchAcc,
-        regularUnique,
-      );
 
       const desiChecklist = buildChecklistFromSavedOrDefaults(
         thalis.desiSpecial?.items,
@@ -696,8 +646,7 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
         regularImage: thalis.regular?.image || '/thali-regular.jpg',
         regularDinnerImage: thalis.regular?.dinnerImage || thalis.regular?.image || '/thali-regular.jpg',
         regularDescription: thalis.regular?.description || 'Daily comfort meal with home-style goodness',
-        regularUniqueItems: regularUnique,
-        regularChecklist: regChecklist,
+
 
         desiPrice: thalis.desiSpecial?.price ?? 119,
         desiAvailable: Boolean(thalis.desiSpecial?.isAvailable),
@@ -791,10 +740,6 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
     if (!valid || updateMenu.isPending) return;
     try {
       // Take ONLY the items explicitly checked by the admin
-      const regularComposed = (menuForm.regularChecklist || [])
-        .filter((i) => i.checked)
-        .map((i) => i.name.trim())
-        .filter(Boolean);
 
       const desiComposed = (menuForm.desiChecklist || [])
         .filter((i) => i.checked)
@@ -806,17 +751,9 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
         .map((i) => i.name.trim())
         .filter(Boolean);
 
-      const lunchArr = parseCommaItems(menuForm.lunchItemsList);
-      const defaultRotiStr = `${menuForm.rotiQty} ${menuForm.rotiName}`;
-      if (!lunchArr.some((i) => i.toLowerCase().includes('roti'))) {
-        lunchArr.unshift(defaultRotiStr);
-      }
-
-      const dinnerArr = parseCommaItems(menuForm.dinnerItemsList);
-      if (!dinnerArr.some((i) => i.toLowerCase().includes('roti'))) {
-        dinnerArr.unshift(defaultRotiStr);
-      }
-
+      const lunchArr = slotSides('lunch');
+      const defaultRotiStr = lunchArr[0];
+      const dinnerArr = slotSides('dinner');
       const original = JSON.parse(baseline);
       if (
         menuForm.isServiceOff &&
@@ -851,13 +788,9 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
           ? { regularDinnerImage: menuForm.regularDinnerImage }
           : {}),
         regularDescription: (menuForm.regularDescription || '').trim(),
-        regularUniqueItems: extractUniqueItems(
-          regularComposed,
-          menuForm.lunchSabji || '',
-          defaultRotiStr,
-          menuForm.lunchItemsList || '',
-        ),
-        regularItems: regularComposed,
+        // Older clients expect a single list with a sabji placeholder.
+        regularUniqueItems: [],
+        regularItems: ['1 Seasonal Sabji', ...lunchArr],
 
         desiPrice: Math.max(1, Number(menuForm.desiPrice) || 119),
         desiAvailable: Boolean(menuForm.desiAvailable),
@@ -1018,7 +951,13 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
     { id: 'paneerSpecial', name: 'Paneer Special', prefix: 'paneer', fallback: '/thali-paneer.jpg' },
   ] as const;
   type Thali = (typeof thalis)[number];
-  const items = (t: Thali) => f[`${t.prefix}Checklist`].filter((i) => i.checked).map((i) => i.name);
+  const specialThalis = [thalis[1], thalis[2]] as const;
+  const items = (t: (typeof specialThalis)[number]) =>
+    f[`${t.prefix}Checklist`].filter((i) => i.checked).map((i) => i.name);
+  const slotSides = (slot: Slot) => [
+    `${f.rotiQty} ${f.rotiType.trim()}`,
+    ...sidesOnly(f[`${slot}ItemsList`], f.rotiType),
+  ];
   const pictures = (t: Thali, slot: Slot) =>
     slot === 'lunch' ? f[`${t.prefix}Image`] : f[`${t.prefix}DinnerImage`];
   const photo = (slot: Slot, t?: Thali) => {
@@ -1112,7 +1051,7 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
     </label>
   );
   const validNumber = (n: number, min = 1) => Number.isFinite(n) && n >= min;
-  const problem = sunday
+  const problem = draft.trim() ? "Tap + Add in side dishes or clear the item" : sunday
     ? !validNumber(f.sundayLunchPrice) || !validNumber(f.sundayPrice)
       ? 'Check Sunday prices'
       : f.sundayLunchOpen && !f.sundayLunchItemName.trim()
@@ -1124,7 +1063,7 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
       ? 'Check roti settings · minimum extra price ₹1'
       : thalis.some((t) => !validNumber(f[`${t.prefix}Price`]))
         ? 'Check thali prices'
-        : thalis.some((t) => f[`${t.prefix}Available`] && !items(t).length)
+        : specialThalis.some((t) => f[`${t.prefix}Available`] && !items(t).length)
           ? 'Check thali items'
           : '';
   const valid = !!baseline && !problem;
@@ -1157,12 +1096,12 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
           m.open ? [m.name + ' — ₹' + m.price, ...m.details].filter(Boolean).join(' · ') : 'Closed',
         );
     else {
-      for (const slot of meals)
-        lines.push(
-          label[slot] + ' · ' + time[slot],
-          [f[`${slot}Sabji`], f[`${slot}ItemsList`]].filter(Boolean).join(' · '),
-        );
-      for (const t of thalis)
+      if (f.regularAvailable) {
+        lines.push('Regular Thali — ₹' + f.regularPrice);
+        for (const slot of meals)
+          lines.push(label[slot] + ' · ' + time[slot], regularMenu(f[`${slot}Sabji`], slotSides(slot)).join(' · '));
+      }
+      for (const t of specialThalis)
         if (f[`${t.prefix}Available`]) lines.push(t.name + ' — ₹' + f[`${t.prefix}Price`], items(t).join(' · '));
     }
     lines.push('https://tommalu.com/homemade', 'Call / WhatsApp 7742892352');
@@ -1187,7 +1126,7 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
     <div className="mx-auto max-w-5xl text-stone-900">
       <fieldset disabled={updateMenu.isPending} className="min-w-0 space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h1 className="text-2xl font-black tracking-tight">Homemade food</h1>
+          <h1 className="text-2xl font-black tracking-tight">Edit menu</h1>
           {baseline && (
             <Switch
               title="Kitchen service"
@@ -1243,31 +1182,31 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
                 Kitchen closed for {format(date, 'd MMM')}. Orders will be off after saving.
               </p>
             )}
-            <div className="flex rounded-xl bg-stone-200/80 p-1">
-              {(sunday ? ['Sunday', 'Preview'] : ['Daily menu', 'Thalis', 'Preview']).map((name) => (
-                <button
-                  key={name}
-                  className={
-                    button +
-                    ' flex-1 px-1 text-xs sm:text-sm ' +
-                    (section === name ? 'bg-white shadow-sm text-orange-800' : 'text-stone-600')
-                  }
-                  aria-pressed={section === name}
-                  onClick={() => setSection(name)}
-                >
-                  {name}
-                </button>
-              ))}
-            </div>
-            {section === 'Daily menu' && (
+            {!sunday && (
               <>
+                <div className="rounded-2xl border border-orange-200 bg-orange-50 px-3 py-2">
+                  <div className="flex flex-wrap items-center justify-between gap-x-2">
+                    <h2 className="font-bold text-stone-900">Regular Thali · ₹{f.regularPrice}</h2>
+                    <Switch title="Regular Thali" on={f.regularAvailable} change={() => apply({ regularAvailable: !f.regularAvailable })} />
+                  </div>
+                  <p className="pb-1 text-sm text-orange-900">Uses the lunch and dinner menus below.</p>
+                </div>
                 <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-1 lg:grid-cols-2">
                   {meals.map((slot) => {
                     const key = slot === 'lunch' ? 'lunchSabji' : 'dinnerSabji';
                     const choices = slot === 'lunch' ? POPULAR_LUNCH_SABJIS : POPULAR_DINNER_SABJIS;
                     return (
                       <section key={slot} className={card}>
-                        <Meal slot={slot} />
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <Meal slot={slot} />
+                          <button aria-label={'Edit Regular Thali · ' + label[slot]} className="relative shrink-0"
+                            onClick={() => setActiveImageModal({slot, thaliId: 'regular', title: 'Regular Thali · ' + label[slot],
+                              isOpen: true, currentImage: pictures(thalis[0], slot), defaultImage: thalis[0].fallback})}>
+                            <Image src={pictures(thalis[0], slot)} alt="" unoptimized width={64} height={48} className="h-12 w-16 rounded-xl object-cover" />
+                            <Camera size={22} className="absolute -bottom-1 -right-1 rounded-full bg-stone-900 p-1 text-white" />
+                          </button>
+                        </div>
+                        <label className="block text-sm font-semibold">Sabji
                         <input
                           className={field + ' font-bold'}
                           aria-label={label[slot] + ' sabji'}
@@ -1275,30 +1214,19 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
                           value={f[key]}
                           list={key + 'List'}
                           onChange={(e) => apply({ [key]: e.target.value })}
-                        />
+                        /></label>
                         <datalist id={key + 'List'}>
                           {choices.map((n) => (
                             <option key={n} value={n} />
                           ))}
                         </datalist>
-                        <div className="flex flex-wrap gap-1.5">
-                          {choices.slice(0, 3).map((n) => (
-                            <button
-                              key={n}
-                              aria-pressed={n === f[key]}
-                              className="min-h-10 rounded-xl bg-stone-100 px-2.5 text-xs font-semibold text-stone-700 aria-pressed:bg-orange-100 aria-pressed:text-orange-900"
-                              onClick={() => apply({ [key]: n })}
-                            >
-                              {n}
-                            </button>
-                          ))}
-                        </div>
+                        <p className="break-words text-sm leading-6 text-stone-600">{slotSides(slot).join(' · ')}</p>
                       </section>
                     );
                   })}
                 </div>
                 <div className="rounded-xl bg-white">
-                  <DailySides
+                  <DailySides draft={draft} setDraft={setDraft}
                     lunch={f.lunchItemsList}
                     dinner={f.dinnerItemsList}
                     onChange={(lunchItemsList, dinnerItemsList) => apply({ lunchItemsList, dinnerItemsList })}
@@ -1306,7 +1234,7 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
                 </div>
                 <details className={card}>
                   <summary className="flex min-h-11 cursor-pointer items-center gap-2 text-sm font-bold">
-                    <span className="flex-1">Roti settings</span>
+                    <span className="flex-1">Price &amp; roti</span>
                     <span className="max-w-[60%] break-words text-stone-600">
                       {f.rotiQty} {f.rotiType} · ₹{f.extraRotiPrice} extra
                     </span>
@@ -1324,15 +1252,18 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
                     {amount('rotiQty', 'Quantity')}
                     {amount('extraRotiPrice', 'Extra roti (₹)')}
                   </div>
+                  {amount('regularPrice', 'Regular Thali price (₹)')}
+                  {textField('regularDescription', 'Description')}
+                  <div className="flex flex-wrap gap-2">
+                    {meals.map(slot => <button key={slot} className={outline} onClick={() => quickGenerateAiPhoto('regular', slot)}>Match {label[slot]} photo</button>)}
+                  </div>
                 </details>
-                <button className={outline + ' w-full'} onClick={() => setSection('Thalis')}>
-                  Thali items & photos <ChevronRight size={16} />
-                </button>
+
               </>
             )}
-            {section === 'Thalis' && (
+            {!sunday && (
               <div className="space-y-3">
-                {thalis.map((t) => {
+                {specialThalis.map((t) => {
                   const key = t.id;
                   const available = `${t.prefix}Available` as const;
                   const list = f[`${t.prefix}Checklist`];
@@ -1437,7 +1368,7 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
                 })}
               </div>
             )}
-            {section === 'Sunday' && (
+            {sunday && (
               <div className="grid gap-3 lg:grid-cols-2">
                 {specials.map((m) => {
                   const lunch = m.slot === 'lunch';
@@ -1499,64 +1430,12 @@ function DatedMenu({ date, dateStr, setDate }: { date: Date; dateStr: string; se
                 })}
               </div>
             )}
-            {section === 'Preview' && (
-              <>
-                {!sunday && (
-                  <div className="grid grid-cols-2 gap-2">
-                    {meals.map((slot) => (
-                      <button
-                        key={slot}
-                        aria-pressed={previewSlot === slot}
-                        className={outline + ' aria-pressed:border-orange-600 aria-pressed:bg-orange-50'}
-                        onClick={() => setPreviewSlot(slot)}
-                      >
-                        {label[slot]}
-                      </button>
-                    ))}
-                  </div>
-                )}
-                {!sunday && (
-                  <div className={card}>
-                    <Meal slot={previewSlot} />
-                    <p className="break-words font-bold">{f[`${previewSlot}Sabji`]}</p>
-                    <p className="break-words text-sm">{f[`${previewSlot}ItemsList`]}</p>
-                  </div>
-                )}
-                {(sunday
-                  ? specials.map((m) => ({ ...m, name: label[m.slot] + ' · ' + m.name }))
-                  : thalis.map((t) => ({
-                      name: t.name,
-                      price: f[`${t.prefix}Price`],
-                      details: items(t),
-                      image: pictures(t, previewSlot),
-                      open: f[`${t.prefix}Available`],
-                    }))
-                ).map((m) => (
-                  <article key={m.name} className={card + ' flex gap-3'}>
-                    <Image
-                      className="size-20 rounded-xl object-cover"
-                      width={80}
-                      height={80}
-                      src={m.image}
-                      alt={m.name}
-                      unoptimized
-                    />
-                    <div className="min-w-0 flex-1 break-words">
-                      <h3 className="font-bold">{m.name}</h3>
-                      <strong className="text-orange-800">
-                        ₹{m.price} {(!m.open || f.isServiceOff) && '· Closed'}
-                      </strong>
-                      <p className="text-sm text-stone-600">{m.details.filter(Boolean).join(' · ')}</p>
-                    </div>
-                  </article>
-                ))}
-              </>
-            )}
+
           </>
         )}
       </fieldset>
       {baseline && (
-        <div className="sticky bottom-0 z-20 mt-3 flex flex-wrap items-center gap-2 rounded-t-2xl border border-stone-200 bg-white p-2 pb-[max(.5rem,env(safe-area-inset-bottom))] shadow-[0_-3px_14px_#00000009]">
+        <div className="sticky bottom-0 z-[45] mt-3 flex flex-wrap items-center gap-2 rounded-t-2xl border border-stone-200 bg-white p-2 pb-[max(.5rem,env(safe-area-inset-bottom))] shadow-[0_-3px_14px_#00000009]">
           {problem && (
             <p role="alert" className="w-full text-sm font-bold text-red-800">
               {problem}
