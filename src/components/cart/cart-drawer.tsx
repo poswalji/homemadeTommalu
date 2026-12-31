@@ -3,6 +3,7 @@
 import { mealLine, mealGroup } from "@/lib/meal-lines";
 import React, { useEffect } from "react";
 import Image from "next/image";
+import { useAuthMe } from "@/hooks/api";
 import { useRouter } from "next/navigation";
 import { ShoppingCart, X, Minus, Plus, Trash2, ArrowRight, Utensils, ShoppingBag } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ interface CartDrawerProps {
 
 export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
     const router = useRouter();
+    const { data: checkoutAuth } = useAuthMe();
     const { state, updateCartQuantity, removeFromCart, clearCart, cartTotal, cartCount } = useApp();
 
     // Prevent background scrolling when drawer is open
@@ -61,7 +63,7 @@ export function CartDrawer({ isOpen, onClose }: CartDrawerProps) {
 
         sessionStorage.setItem("checkoutOrderDetails", JSON.stringify(orderDetails));
         onClose();
-        router.push("/checkout");
+        router.push(checkoutAuth?.user ? "/checkout" : "/login?returnUrl=%2Fcheckout");
     };
 
     return (
