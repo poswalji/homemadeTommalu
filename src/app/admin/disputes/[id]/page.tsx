@@ -1,48 +1,27 @@
 'use client';
+import { toast } from "sonner";
+import { handleApiError } from "@/lib/axios";
+import { ResolveTicket } from '@/components/admin/resolve-ticket';
 import { orderReference } from "@/lib/order-reference";
 
-import React, { useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { Sheet } from '@/components/admin/toolkit';
+import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import {
   useDisputeById,
-  useResolveDispute,
   useEscalateDispute,
   useCloseDispute,
 } from '@/hooks/api';
 import type { Dispute } from '@/services/api/disputes.api';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
+
 import { Spinner } from '@/components/ui/spinner';
-import {
-  ArrowLeft,
-  AlertCircle,
-  CheckCircle2,
-  XCircle,
-  ArrowUp,
-  Clock,
-  Phone,
-  Mail,
-  MessageCircle,
-  ShoppingBag,
-  Store,
-  User,
-  Calendar,
-  AlertTriangle,
-  Paperclip,
-  Check,
-  Copy,
-  Utensils,
-  Bike,
-  CreditCard,
-  Package,
-  HelpCircle,
-  RefreshCw,
-} from 'lucide-react';
+import { ArrowLeft, CheckCircle2, XCircle, ArrowUp, Clock, Mail, MessageCircle, ShoppingBag, Store, User, Calendar, AlertTriangle, Paperclip, Check, Copy, RefreshCw } from 'lucide-react';
 
 function formatDate(dateString?: string | Date) {
   if (!dateString) return 'N/A';
@@ -63,23 +42,16 @@ function formatDate(dateString?: string | Date) {
 
 export default function DisputeDetailPage() {
   const params = useParams();
-  const router = useRouter();
   const disputeId = params?.id as string;
 
   const { data: response, isLoading, error, refetch } = useDisputeById(disputeId);
   const dispute: Dispute | undefined = response?.data;
 
-  const resolveMutation = useResolveDispute();
   const escalateMutation = useEscalateDispute();
   const closeMutation = useCloseDispute();
 
   // Modals state
   const [resolveDialogOpen, setResolveDialogOpen] = useState(false);
-  const [resolveForm, setResolveForm] = useState({
-    action: 'no_action' as 'refund_full' | 'refund_partial' | 'store_action' | 'no_action' | 'other',
-    amount: '',
-    notes: '',
-  });
   const [escalateNote, setEscalateNote] = useState('');
   const [isEscalateOpen, setIsEscalateOpen] = useState(false);
   const [closeNote, setCloseNote] = useState('');
@@ -92,25 +64,6 @@ export default function DisputeDetailPage() {
     setTimeout(() => setCopiedKey(null), 2000);
   };
 
-  const handleResolve = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!dispute) return;
-    try {
-      await resolveMutation.mutateAsync({
-        id: disputeId,
-        data: {
-          action: resolveForm.action,
-          amount: resolveForm.amount ? Number(resolveForm.amount) : undefined,
-          notes: resolveForm.notes,
-        },
-      });
-      setResolveDialogOpen(false);
-      refetch();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || 'Failed to resolve dispute');
-    }
-  };
-
   const handleEscalate = async () => {
     try {
       await escalateMutation.mutateAsync({
@@ -119,8 +72,8 @@ export default function DisputeDetailPage() {
       });
       setIsEscalateOpen(false);
       refetch();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || 'Failed to escalate dispute');
+    } catch (err: unknown) {
+      toast.error(handleApiError(err) || 'Failed to escalate dispute');
     }
   };
 
@@ -132,8 +85,8 @@ export default function DisputeDetailPage() {
       });
       setIsCloseOpen(false);
       refetch();
-    } catch (err: any) {
-      alert(err?.response?.data?.message || 'Failed to close dispute');
+    } catch (err: unknown) {
+      toast.error(handleApiError(err) || 'Failed to close dispute');
     }
   };
 
@@ -141,7 +94,7 @@ export default function DisputeDetailPage() {
     return (
       <div className="flex flex-col items-center justify-center min-h-[60vh]">
         <Spinner size="lg" className="text-orange-600 mb-3" />
-        <p className="text-sm font-semibold text-stone-500">Loading dispute dossier...</p>
+        <p className="text-sm font-semibold text-stone-500">Loading ticket…</p>
       </div>
     );
   }
@@ -150,7 +103,7 @@ export default function DisputeDetailPage() {
     return (
       <div className="max-w-2xl mx-auto py-16 text-center space-y-4">
         <AlertTriangle className="w-12 h-12 text-red-500 mx-auto" />
-        <h2 className="text-xl font-black text-stone-900">Dispute Not Found</h2>
+        <h2 className="text-xl font-bold text-stone-900">Dispute Not Found</h2>
         <p className="text-sm text-stone-500">
           The dispute ticket #{disputeId} could not be retrieved or does not exist.
         </p>
@@ -184,7 +137,7 @@ export default function DisputeDetailPage() {
     : '#';
 
   return (
-    <div className="space-y-6 pb-12 max-w-5xl mx-auto">
+    <div className="space-y-4 pb-20 max-w-5xl mx-auto [overflow-wrap:anywhere]">
       {/* Top Navigation */}
       <div className="flex items-center justify-between">
         <Link
@@ -192,7 +145,7 @@ export default function DisputeDetailPage() {
           className="inline-flex items-center gap-2 text-xs font-bold text-stone-600 hover:text-stone-900 transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
-          Back to Disputes Directory
+          Back to disputes
         </Link>
 
         <Button
@@ -208,7 +161,7 @@ export default function DisputeDetailPage() {
 
       {/* Main Header Banner */}
       <Card className="border-stone-200/80 shadow-sm rounded-3xl overflow-hidden">
-        <div className="p-6 bg-stone-50/80 border-b border-stone-200 flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="p-4 bg-stone-50/80 border-b border-stone-200 flex flex-col xl:flex-row xl:items-center justify-between gap-4">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="text-xs font-mono font-bold text-stone-500 uppercase bg-white px-2.5 py-1 rounded-lg border border-stone-200">
@@ -248,7 +201,7 @@ export default function DisputeDetailPage() {
               </Badge>
             </div>
 
-            <h1 className="text-xl sm:text-2xl font-black text-stone-900 tracking-tight">
+            <h1 className="text-xl sm:text-2xl font-bold text-stone-900 tracking-tight">
               {dispute.title}
             </h1>
             <p className="text-xs text-stone-500 flex items-center gap-1.5">
@@ -258,15 +211,10 @@ export default function DisputeDetailPage() {
           </div>
 
           {/* Header Action Buttons */}
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 [&_button]:min-h-11">
             {dispute.status !== 'resolved' && dispute.status !== 'closed' && (
               <Button
                 onClick={() => {
-                  setResolveForm({
-                    action: 'refund_full',
-                    amount: orderPrice ? String(orderPrice) : '',
-                    notes: '',
-                  });
                   setResolveDialogOpen(true);
                 }}
                 className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs rounded-xl shadow-md shadow-emerald-500/20"
@@ -301,7 +249,7 @@ export default function DisputeDetailPage() {
         </div>
 
         {/* 3-Column Info Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-stone-200">
+        <div className="grid grid-cols-1 lg:grid-cols-3 divide-y lg:divide-y-0 lg:divide-x divide-stone-200">
           {/* 1. Customer */}
           <div className="p-5 space-y-3">
             <span className="text-[10px] uppercase font-bold text-stone-400 tracking-wider flex items-center gap-1">
@@ -319,7 +267,7 @@ export default function DisputeDetailPage() {
             </div>
 
             {customerPhone ? (
-              <div className="flex items-center gap-2 pt-1">
+              <div className="flex flex-wrap items-center gap-2 pt-1">
                 <a
                   href={`tel:${customerPhone}`}
                   className="px-2.5 py-1 bg-stone-100 hover:bg-stone-200 text-stone-700 rounded-lg text-xs font-bold transition-colors"
@@ -375,7 +323,7 @@ export default function DisputeDetailPage() {
             </div>
 
             {orderPrice !== null && (
-              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 text-xs font-black">
+              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-orange-50 text-orange-700 text-xs font-bold">
                 Order Value: ₹{orderPrice}
               </div>
             )}
@@ -385,7 +333,7 @@ export default function DisputeDetailPage() {
           <div className="p-5 space-y-3">
             <span className="text-[10px] uppercase font-bold text-stone-400 tracking-wider flex items-center gap-1">
               <Store className="w-3.5 h-3.5" />
-              Store / Kitchen Partner
+              Kitchen
             </span>
             <div>
               <div className="font-bold text-stone-900 text-sm">{storeName}</div>
@@ -402,7 +350,7 @@ export default function DisputeDetailPage() {
 
       {/* Dispute Details & Description */}
       <Card className="border-stone-200/80 shadow-sm rounded-3xl p-6 space-y-4">
-        <h3 className="font-black text-stone-900 text-base">Customer Complaint & Evidence</h3>
+        <h3 className="font-bold text-stone-900 text-base">Customer Complaint & Evidence</h3>
 
         <div className="p-4 bg-stone-50 rounded-2xl border border-stone-200 text-sm text-stone-800 leading-relaxed whitespace-pre-wrap">
           {dispute.description}
@@ -444,7 +392,7 @@ export default function DisputeDetailPage() {
         <Card className="border-emerald-200 bg-emerald-50/50 shadow-sm rounded-3xl p-6 space-y-3">
           <div className="flex items-center gap-2 text-emerald-800">
             <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-            <h3 className="font-black text-base">Resolution Agreement</h3>
+            <h3 className="font-bold text-base">Resolution Agreement</h3>
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-1">
@@ -458,7 +406,7 @@ export default function DisputeDetailPage() {
             {dispute.resolution.amount !== undefined && (
               <div className="p-3 bg-white rounded-xl border border-emerald-100 text-xs">
                 <span className="text-[10px] uppercase font-bold text-stone-400">Refund Amount</span>
-                <p className="font-black text-emerald-600 text-sm mt-0.5">
+                <p className="font-bold text-emerald-600 text-sm mt-0.5">
                   ₹{dispute.resolution.amount}
                 </p>
               </div>
@@ -483,7 +431,7 @@ export default function DisputeDetailPage() {
 
       {/* Audit Timeline */}
       <Card className="border-stone-200/80 shadow-sm rounded-3xl p-6 space-y-4">
-        <h3 className="font-black text-stone-900 text-base flex items-center gap-2">
+        <h3 className="font-bold text-stone-900 text-base flex items-center gap-2">
           <Clock className="w-4 h-4 text-stone-500" />
           Audit & Activity Timeline
         </h3>
@@ -516,144 +464,17 @@ export default function DisputeDetailPage() {
         )}
       </Card>
 
-      {/* ======================================================================= */}
       {/* RESOLVE DISPUTE MODAL                                                   */}
-      {/* ======================================================================= */}
-      {resolveDialogOpen && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden border border-stone-200 animate-in fade-in zoom-in-95">
-            <div className="p-5 border-b border-stone-200 bg-stone-50 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="w-5 h-5 text-emerald-600" />
-                <h3 className="font-black text-stone-900 text-base">Resolve Dispute Ticket</h3>
-              </div>
-              <button
-                onClick={() => setResolveDialogOpen(false)}
-                className="w-7 h-7 rounded-full bg-stone-200 hover:bg-stone-300 flex items-center justify-center text-stone-600"
-              >
-                ✕
-              </button>
-            </div>
-
-            <form onSubmit={handleResolve} className="p-5 space-y-4">
-              <div>
-                <Label htmlFor="resolve-action" className="text-xs font-bold text-stone-700 mb-1 block">
-                  Resolution Decision
-                </Label>
-                <select
-                  id="resolve-action"
-                  value={resolveForm.action}
-                  onChange={(e) => setResolveForm({ ...resolveForm, action: e.target.value as any })}
-                  className="w-full px-3 py-2 bg-stone-50 border border-stone-200 rounded-xl text-xs font-bold text-stone-800"
-                >
-                  <option value="refund_full">Full Refund to Customer</option>
-                  <option value="refund_partial">Partial Refund to Customer</option>
-                  <option value="store_action">Kitchen Partner Action Required</option>
-                  <option value="no_action">No Financial Action (Claim Dismissed)</option>
-                  <option value="other">Other Settlement</option>
-                </select>
-              </div>
-
-              {(resolveForm.action === 'refund_full' || resolveForm.action === 'refund_partial') && (
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <Label htmlFor="refund-amount" className="text-xs font-bold text-stone-700">
-                      Refund Amount (₹)
-                    </Label>
-                    {orderPrice && (
-                      <button
-                        type="button"
-                        onClick={() => setResolveForm({ ...resolveForm, amount: String(orderPrice) })}
-                        className="text-[11px] font-bold text-orange-600 hover:text-orange-700"
-                      >
-                        Set Full Amount (₹{orderPrice})
-                      </button>
-                    )}
-                  </div>
-                  <Input
-                    id="refund-amount"
-                    type="number"
-                    required
-                    placeholder="Enter amount in ₹"
-                    value={resolveForm.amount}
-                    onChange={(e) => setResolveForm({ ...resolveForm, amount: e.target.value })}
-                    className="rounded-xl font-bold"
-                  />
-                </div>
-              )}
-
-              <div>
-                <Label htmlFor="resolve-notes" className="text-xs font-bold text-stone-700 mb-1 block">
-                  Official Resolution Notes
-                </Label>
-                <Textarea
-                  id="resolve-notes"
-                  required
-                  rows={3}
-                  placeholder="Explain the settlement reasoning for the customer and audit record..."
-                  value={resolveForm.notes}
-                  onChange={(e) => setResolveForm({ ...resolveForm, notes: e.target.value })}
-                  className="rounded-xl text-xs"
-                />
-              </div>
-
-              {/* Quick Template Buttons */}
-              <div className="space-y-1">
-                <span className="text-[10px] font-bold text-stone-400 uppercase">Quick Note Presets:</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {[
-                    'Food quality issue verified. Full refund authorized.',
-                    'Delayed delivery compensation credited.',
-                    'Order delivered correctly as per kitchen photos. No refund.',
-                  ].map((preset, i) => (
-                    <button
-                      key={i}
-                      type="button"
-                      onClick={() => setResolveForm({ ...resolveForm, notes: preset })}
-                      className="px-2 py-0.8 bg-stone-100 hover:bg-stone-200 rounded-lg text-[10px] font-medium text-stone-600 transition-colors"
-                    >
-                      {preset.slice(0, 32)}...
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="pt-2 flex justify-end gap-2">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={() => setResolveDialogOpen(false)}
-                  className="rounded-xl"
-                >
-                  Cancel
-                </Button>
-                <Button
-                  type="submit"
-                  size="sm"
-                  disabled={resolveMutation.isPending}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl"
-                >
-                  {resolveMutation.isPending ? 'Processing...' : 'Confirm Resolution'}
-                </Button>
-              </div>
-            </form>
-          </div>
-        </div>
-      )}
-
-      {/* ======================================================================= */}
-      {/* ESCALATE MODAL                                                          */}
-      {/* ======================================================================= */}
+      {resolveDialogOpen && <ResolveTicket ticket={dispute} close={() => setResolveDialogOpen(false)} />}
       {isEscalateOpen && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden border border-stone-200 p-5 space-y-4 animate-in fade-in zoom-in-95">
-            <div className="flex items-center gap-2 text-red-600">
+        <Sheet title="Escalate ticket" close={() => setIsEscalateOpen(false)}>
+          <div className="p-4 space-y-4">
+            <div className="flex flex-wrap items-center gap-2 text-red-600">
               <ArrowUp className="w-5 h-5" />
-              <h3 className="font-black text-stone-900 text-base">Escalate to SuperAdmin</h3>
+              <h3 className="font-bold text-stone-900 text-base">Escalate to SuperAdmin</h3>
             </div>
             <p className="text-xs text-stone-600 leading-relaxed">
-              Escalating marks this ticket as urgent for high-level management arbitration.
+              This sends the ticket to a senior admin for review.
             </p>
             <div>
               <Label className="text-xs font-bold text-stone-700 mb-1 block">Escalation Reason</Label>
@@ -664,7 +485,7 @@ export default function DisputeDetailPage() {
                 className="rounded-xl text-xs"
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
               <Button
                 variant="outline"
                 size="sm"
@@ -679,22 +500,20 @@ export default function DisputeDetailPage() {
                 onClick={handleEscalate}
                 className="bg-red-600 hover:bg-red-700 text-white font-bold rounded-xl"
               >
-                {escalateMutation.isPending ? 'Escalating...' : 'Confirm Escalate'}
+                {escalateMutation.isPending ? 'Escalating...' : 'Escalate ticket'}
               </Button>
             </div>
           </div>
-        </div>
+        </Sheet>
       )}
 
-      {/* ======================================================================= */}
       {/* CLOSE MODAL                                                             */}
-      {/* ======================================================================= */}
       {isCloseOpen && (
-        <div className="fixed inset-0 bg-black/60 z-50 flex items-center justify-center p-4 backdrop-blur-xs">
-          <div className="bg-white w-full max-w-sm rounded-3xl shadow-2xl overflow-hidden border border-stone-200 p-5 space-y-4 animate-in fade-in zoom-in-95">
-            <div className="flex items-center gap-2 text-stone-700">
+        <Sheet title="Close ticket" close={() => setIsCloseOpen(false)}>
+          <div className="p-4 space-y-4">
+            <div className="flex flex-wrap items-center gap-2 text-stone-700">
               <XCircle className="w-5 h-5" />
-              <h3 className="font-black text-stone-900 text-base">Close Dispute Ticket</h3>
+              <h3 className="font-bold text-stone-900 text-base">Close Dispute Ticket</h3>
             </div>
             <p className="text-xs text-stone-600 leading-relaxed">
               Are you sure you want to close this dispute without further action?
@@ -708,7 +527,7 @@ export default function DisputeDetailPage() {
                 className="rounded-xl text-xs"
               />
             </div>
-            <div className="flex justify-end gap-2 pt-2">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
               <Button
                 variant="outline"
                 size="sm"
@@ -727,7 +546,7 @@ export default function DisputeDetailPage() {
               </Button>
             </div>
           </div>
-        </div>
+        </Sheet>
       )}
     </div>
   );

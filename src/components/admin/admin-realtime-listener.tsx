@@ -4,10 +4,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { getDatabase, ref, onChildAdded, query, orderByChild, limitToLast } from "firebase/database";
 import { app } from "@/config/firebase.config";
 import { toast } from "sonner";
-import { BellRing, VolumeX, Volume2, PhoneCall, ExternalLink, X, ShieldAlert } from "lucide-react";
+import { BellRing, VolumeX, Volume2, ExternalLink, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { usePushNotifications } from "@/hooks/use-push-notifications";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname } from "next/navigation";
 
 interface ActiveOrderAlert {
     orderNumber: string;
@@ -92,14 +92,17 @@ const ringSynth = new RingtoneSynthesizer();
 
 export function AdminRealtimeListener() {
     const router = useRouter();
+    const compact = /^\/admin\/(inventory|users|promotions|referrals|disputes)(?:\/|$)/.test(usePathname() ?? "");
     const queryClient = useQueryClient();
-    const [soundEnabled, setSoundEnabled] = useState(true);
+    const [soundEnabled, setSoundEnabled] = useState(() => {
+        try { return localStorage.getItem("tommalu_admin_order_sound") !== "false"; }
+        catch { return true; }
+    });
     const [isRinging, setIsRinging] = useState(false);
     const [activeOrder, setActiveOrder] = useState<ActiveOrderAlert | null>(null);
-    const [hasInteracted, setHasInteracted] = useState(false);
 
     const audioRef = useRef<HTMLAudioElement | null>(null);
-    const startedAt = useRef(Date.now());
+    const [startedAt] = useState(() => Date.now());
     const ringTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const seenOrdersRef = useRef<Map<string, number>>(new Map());
 
@@ -130,15 +133,12 @@ export function AdminRealtimeListener() {
         }, 60000);
 
         if (soundEnabled) {
-            let audioPlayed = false;
             if (audioRef.current) {
                 audioRef.current.currentTime = 0;
                 audioRef.current.loop = true;
                 const p = audioRef.current.play();
                 if (p !== undefined) {
-                    p.then(() => {
-                        audioPlayed = true;
-                    }).catch((err) => {
+                    p.catch((err) => {
                         console.warn("HTMLAudio blocked, falling back to Web Audio synth:", err.message);
                         ringSynth.start();
                     });
@@ -150,12 +150,6 @@ export function AdminRealtimeListener() {
     }, [soundEnabled, stopRing]);
 
     useEffect(() => {
-        // Load sound preference from localStorage
-        const savedPref = localStorage.getItem("tommalu_admin_order_sound");
-        if (savedPref !== null) {
-            setSoundEnabled(savedPref === "true");
-        }
-
         // Initialize primary audio
         try {
             const audio = new Audio("/notification-ring.wav");
@@ -168,7 +162,6 @@ export function AdminRealtimeListener() {
 
         // Unlock audio on first user click anywhere on page
         const unlockAudio = () => {
-            setHasInteracted(true);
             if (audioRef.current) {
                 audioRef.current.play().then(() => {
                     audioRef.current?.pause();
@@ -194,7 +187,7 @@ export function AdminRealtimeListener() {
                 data.event === "new_order" ||
                 data.event === "order_created";
 
-            if (isOrderEvent && Number(data.timestamp) >= startedAt.current && data.data?.type !== "broadcast" && !String(data.data?.orderId || "").startsWith("promo-")) {
+            if (isOrderEvent && Number(data.timestamp) >= startedAt && data.data?.type !== "broadcast" && !String(data.data?.orderId || "").startsWith("promo-")) {
                 const payload = data.data || {};
                 const orderId = payload.orderId ? payload.orderId.toString() : "";
                 const orderNumber = payload.orderNumber || (orderId ? orderId.slice(-6).toUpperCase() : "NEW");
@@ -279,7 +272,7 @@ export function AdminRealtimeListener() {
             unsubscribe();
             stopRing();
         };
-    }, [queryClient, startRing, stopRing]);
+    }, [queryClient, startRing, stopRing, startedAt]);
 
     const { requestPermission } = usePushNotifications();
 
@@ -397,7 +390,9 @@ export function AdminRealtimeListener() {
             )}
 
             {/* Quick Sound Control Pill in Admin Corner */}
-            <div className="fixed bottom-4 right-4 z-40">
+            <div className={compact
+                ? "fixed top-1.5 right-16 z-40 max-md:[&>button]:size-11 max-md:[&>button]:px-0 max-md:[&>button]:shadow-none max-md:[&_span]:sr-only md:top-auto md:right-4 md:bottom-4"
+                : "fixed bottom-4 right-4 z-40"}>
                 <Button
                     size="sm"
                     variant={soundEnabled ? "default" : "secondary"}

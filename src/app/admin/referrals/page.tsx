@@ -1,152 +1,100 @@
 "use client";
 
-import { useAdminCampaign, useUpdateCampaign, useAdminConversions } from '@/hooks/api';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Switch } from '@/components/ui/switch';
-import { useState, useEffect } from 'react';
-import { toast } from 'sonner';
-import { Settings, Users, Gift, Loader2 } from 'lucide-react';
+import { useState } from "react";
+import { Gift } from "lucide-react";
+import { toast } from "sonner";
+import { useAdminCampaign, useUpdateCampaign, useAdminConversions } from "@/hooks/api";
+import { Switch } from "@/components/ui/switch";
+import { Heading, frame, panel, Choose, Feedback, Pill, Pager, primary, control } from "@/components/admin/toolkit";
+
+type Campaign = { isActive: boolean; referrerReward: number; newSubscriberDiscount: number; minSubscriptionDuration: number };
+type Conversion = {
+  _id: string; referrerId?: {name?: string}; referredUserId?: {name?: string};
+  referralCodeUsed: string; status: string; createdAt: string;
+};
+
+function Settings({ campaign }: { campaign: Campaign | null }) {
+  const update = useUpdateCampaign();
+  const [enabled, setEnabled] = useState(campaign?.isActive ?? false);
+  const [reward, setReward] = useState(String(campaign?.referrerReward ?? 100));
+  const [discount, setDiscount] = useState(String(campaign?.newSubscriberDiscount ?? 50));
+  const changed = !campaign || enabled !== campaign.isActive || Number(reward) !== campaign.referrerReward ||
+    Number(discount) !== campaign.newSubscriberDiscount;
+  return <form className={panel + " space-y-4"} onSubmit={event => {
+    event.preventDefault();
+    if (!changed || update.isPending) return;
+    update.mutate({
+      isActive: enabled, referrerReward: Number(reward), newSubscriberDiscount: Number(discount),
+      minSubscriptionDuration: campaign?.minSubscriptionDuration ?? 30,
+    }, {
+      onSuccess: () => toast.success("Referral settings saved"),
+      onError: () => toast.error("Couldn’t save settings. Try again."),
+    });
+  }}>
+    <div className="flex items-center justify-between gap-3">
+      <h2 className="font-bold">Reward settings</h2>
+      <Pill tone={campaign?.isActive ? "green" : "grey"}>{campaign ? campaign.isActive ? "Active" : "Paused" : "New"}</Pill>
+    </div>
+    <label className="flex min-h-12 cursor-pointer items-center justify-between gap-3 rounded-xl bg-stone-50 px-3 text-sm font-semibold">
+      Enable referrals
+      <Switch aria-label="Enable referrals" checked={enabled} onCheckedChange={setEnabled}
+        className="data-[state=checked]:bg-orange-700 data-[state=unchecked]:bg-stone-300 [&>span]:bg-white" />
+    </label>
+    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-1">
+      <label className="text-sm font-semibold">Referrer reward (₹)
+        <input className={control + " mt-1 block w-full"} type="number" inputMode="decimal" required step="0.01" min={0}
+          value={reward} onChange={event => setReward(event.target.value)} />
+        <span className="mt-1 block text-xs font-normal text-stone-500">Credit for the person sharing the code.</span>
+      </label>
+      <label className="text-sm font-semibold">New subscriber discount (₹)
+        <input className={control + " mt-1 block w-full"} type="number" inputMode="decimal" required step="0.01" min={0}
+          value={discount} onChange={event => setDiscount(event.target.value)} />
+        <span className="mt-1 block text-xs font-normal text-stone-500">Discount for the person using the code.</span>
+      </label>
+    </div>
+    {changed && campaign && <p className="text-sm text-amber-800">Unsaved changes</p>}
+    <button type="submit" className={primary + " w-full"} disabled={!changed || update.isPending}>
+      {update.isPending ? "Saving…" : "Save settings"}
+    </button>
+  </form>;
+}
 
 export default function AdminReferralsPage() {
-    const { data: campaign, isLoading: loadingCampaign } = useAdminCampaign();
-    const { data: conversions, isLoading: loadingConversions } = useAdminConversions();
-    const updateCampaign = useUpdateCampaign();
-
-    const [form, setForm] = useState({
-        isActive: true,
-        referrerReward: 100,
-        newSubscriberDiscount: 50,
-        minSubscriptionDuration: 30
-    });
-
-    useEffect(() => {
-        if (campaign) {
-            setForm({
-                isActive: campaign.isActive,
-                referrerReward: campaign.referrerReward,
-                newSubscriberDiscount: campaign.newSubscriberDiscount,
-                minSubscriptionDuration: campaign.minSubscriptionDuration || 30
-            });
-        }
-    }, [campaign]);
-
-    const handleSave = (e: React.FormEvent) => {
-        e.preventDefault();
-        updateCampaign.mutate(form, {
-            onSuccess: () => toast.success('Campaign updated successfully'),
-            onError: () => toast.error('Failed to update campaign')
-        });
-    };
-
-    if (loadingCampaign || loadingConversions) return <div className="p-8"><Loader2 className="w-8 h-8 animate-spin mx-auto text-orange-500" /></div>;
-
-    return (
-        <div className="container mx-auto py-8 space-y-8 max-w-6xl">
-            <div className="flex justify-between items-center">
-                <h1 className="text-3xl font-bold">Referrals & Rewards</h1>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {/* Configuration */}
-                <Card className="md:col-span-1">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <Settings className="w-5 h-5 text-gray-500" />
-                            Campaign Settings
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        <form onSubmit={handleSave} className="space-y-4">
-                            <div className="flex items-center justify-between">
-                                <Label>Campaign Active</Label>
-                                <Switch 
-                                    checked={form.isActive} 
-                                    onCheckedChange={(c) => setForm({...form, isActive: c})} 
-                                />
-                            </div>
-                            
-                            <div className="space-y-2">
-                                <Label>Referrer Reward (₹)</Label>
-                                <Input 
-                                    type="number" 
-                                    value={form.referrerReward} 
-                                    onChange={(e) => setForm({...form, referrerReward: Number(e.target.value)})} 
-                                />
-                                <p className="text-xs text-gray-500">Amount credited to referrer's wallet.</p>
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label>New Subscriber Discount (₹)</Label>
-                                <Input 
-                                    type="number" 
-                                    value={form.newSubscriberDiscount} 
-                                    onChange={(e) => setForm({...form, newSubscriberDiscount: Number(e.target.value)})} 
-                                />
-                                <p className="text-xs text-gray-500">Immediate discount for new subscriber.</p>
-                            </div>
-
-                            <Button type="submit" disabled={updateCampaign.isPending} className="w-full">
-                                {updateCampaign.isPending ? "Saving..." : "Save Config"}
-                            </Button>
-                        </form>
-                    </CardContent>
-                </Card>
-
-                {/* Conversions Table */}
-                <Card className="md:col-span-2">
-                    <CardHeader>
-                        <CardTitle className="flex items-center gap-2">
-                            <Users className="w-5 h-5 text-gray-500" />
-                            Recent Conversions
-                        </CardTitle>
-                    </CardHeader>
-                    <CardContent>
-                        {conversions?.data && conversions.data.length > 0 ? (
-                            <div className="overflow-x-auto">
-                                <table className="w-full text-sm text-left">
-                                    <thead className="bg-gray-50 text-gray-600">
-                                        <tr>
-                                            <th className="px-4 py-3 rounded-tl">Referrer</th>
-                                            <th className="px-4 py-3">Subscriber</th>
-                                            <th className="px-4 py-3">Code Used</th>
-                                            <th className="px-4 py-3">Status</th>
-                                            <th className="px-4 py-3 rounded-tr">Date</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody className="divide-y divide-gray-100">
-                                        {conversions.data.map((conv: any) => (
-                                            <tr key={conv._id}>
-                                                <td className="px-4 py-3 font-medium">{conv.referrerId?.name}</td>
-                                                <td className="px-4 py-3">{conv.referredUserId?.name}</td>
-                                                <td className="px-4 py-3 text-orange-600 font-mono">{conv.referralCodeUsed}</td>
-                                                <td className="px-4 py-3">
-                                                    <span className={`px-2 py-1 rounded-full text-xs ${
-                                                        conv.status === 'rewarded' ? 'bg-green-100 text-green-800' : 
-                                                        conv.status === 'pending' ? 'bg-yellow-100 text-yellow-800' : 
-                                                        'bg-red-100 text-red-800'
-                                                    }`}>
-                                                        {conv.status.toUpperCase()}
-                                                    </span>
-                                                </td>
-                                                <td className="px-4 py-3 text-gray-500">
-                                                    {new Date(conv.createdAt).toLocaleDateString()}
-                                                </td>
-                                            </tr>
-                                        ))}
-                                    </tbody>
-                                </table>
-                            </div>
-                        ) : (
-                            <div className="text-center py-8 text-gray-500">
-                                No referral conversions yet.
-                            </div>
-                        )}
-                    </CardContent>
-                </Card>
-            </div>
+  const [page, setPage] = useState(1);
+  const [status, setStatus] = useState("");
+  const campaign = useAdminCampaign();
+  const history = useAdminConversions({ page, limit: 20, status: status || undefined });
+  const values: Campaign | null | undefined = campaign.data?.data;
+  const rows: Conversion[] = history.data?.data ?? [];
+  return <div className={frame}>
+    <Heading title="Referrals" icon={Gift} busy={history.isFetching || campaign.isFetching}
+      refresh={() => { void history.refetch(); void campaign.refetch(); }} />
+    <div className="grid items-start gap-4 lg:grid-cols-[minmax(280px,1fr)_minmax(0,1.7fr)]">
+      {campaign.isLoading || campaign.isError || values === undefined ?
+        <Feedback loading={campaign.isLoading} error retry={() => campaign.refetch()} /> :
+        <Settings key={JSON.stringify(values)} campaign={values} />}
+      <section className={panel}>
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h2 className="font-bold">Recent referrals {history.data?.pagination && <span className="text-sm text-stone-500">({history.data.pagination.total})</span>}</h2>
+          <div className="flex max-w-full">
+            <Choose label="Referral status" value={status} onChange={value => { setStatus(value); setPage(1); }}
+              options={{ "": "All statuses", pending: "Pending", qualified: "Qualified", rewarded: "Rewarded", reversed: "Reversed" }} />
+          </div>
         </div>
-    );
+        <Feedback loading={history.isLoading} error={history.error} retry={() => history.refetch()} empty={!rows.length ? "No referrals in this view." : undefined} />
+        {!history.isError && rows.map(row => <article key={row._id} className="space-y-2 border-t border-stone-100 py-4 last:pb-0">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <strong className="font-mono text-sm text-orange-900">{row.referralCodeUsed}</strong>
+            <Pill tone={row.status === "rewarded" ? "green" : row.status === "reversed" ? "red" : row.status === "qualified" ? "blue" : "amber"}>{row.status}</Pill>
+          </div>
+          <dl className="grid grid-cols-2 gap-3 text-sm">
+            <div><dt className="text-xs text-stone-500">Referred by</dt><dd className="font-semibold">{row.referrerId?.name || "Unavailable"}</dd></div>
+            <div><dt className="text-xs text-stone-500">Subscriber</dt><dd className="font-semibold">{row.referredUserId?.name || "Unavailable"}</dd></div>
+          </dl>
+          <p className="text-xs text-stone-500">{new Date(row.createdAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", year: "numeric" })}</p>
+        </article>)}
+        <Pager page={page} pages={history.data?.pagination?.pages ?? 1} setPage={setPage} />
+      </section>
+    </div>
+  </div>;
 }
