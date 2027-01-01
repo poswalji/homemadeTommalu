@@ -99,7 +99,7 @@ export default function LoginPage() {
          <div
             className='relative hidden md:block'
             style={{
-               backgroundImage: "url('/bg2.jpg')",
+               backgroundImage: "url('/_next/image?url=%2Fbg2.jpg&w=1080&q=75')",
                backgroundSize: 'cover',
                backgroundPosition: 'center',
             }}>

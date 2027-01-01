@@ -251,7 +251,7 @@ export function HomemadeProvider({ children }: { children: ReactNode }) {
     };
 
     const path=usePathname() || '/';
-    const needsMenu=!['/admin','/delivery'].some(p=>path===p||path.startsWith(p+'/'));
+    const needsMenu=['/','/homemade','/customer'].includes(path);
     useEffect(() => {
         if(!needsMenu)return;
         void fetchMenu();

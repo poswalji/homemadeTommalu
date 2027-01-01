@@ -17,6 +17,14 @@ export const apiClient: AxiosInstance = axios.create({
 // Request interceptor - Add auth token to requests
 apiClient.interceptors.request.use(
   (config: InternalAxiosRequestConfig) => {
+    const publicRead = config.method?.toLowerCase() === 'get' &&
+      ['/homemade/today', '/homemade/plans'].includes(config.url ?? '');
+    if (publicRead) {
+      config.withCredentials = false;
+      config.headers.delete('Authorization');
+      config.headers.delete('Content-Type');
+      return config;
+    }
     const token = cookieService.getCurrentToken();
 
     if (token && config.headers) {

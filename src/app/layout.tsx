@@ -7,7 +7,6 @@ import { appConfig } from '@/config/app.config';
 import { QueryProvider } from '@/providers/query-provider';
 import { Toaster } from 'sonner';
 import { AuthProvider } from '@/providers/auth-provider';
-import { GoogleAuthProvider } from '@/providers/google-auth-provider';
 import { SocketProvider } from '@/context/socket-context';
 import { HomemadeProvider } from '@/context/homemade-context';
 import { Suspense } from 'react';
@@ -171,16 +170,11 @@ export default function RootLayout({
                   </Script>
                </>
             ) : null}
-            <Script
-               src="https://checkout.razorpay.com/v1/checkout.js"
-               strategy="lazyOnload"
-            />
          </head>
          <body className={`${figtree.className} antialiased bg-white text-stone-900`} style={{ colorScheme: 'light' }} suppressHydrationWarning>
             <QueryProvider>
                <AppProvider>
                   <AuthProvider>
-                     <GoogleAuthProvider>
                         <HomemadeProvider>
                            <SocketProvider>
                               <Suspense>{children}</Suspense>
@@ -191,7 +185,6 @@ export default function RootLayout({
                               <PwaInstallPrompt />
                            </SocketProvider>
                         </HomemadeProvider>
-                     </GoogleAuthProvider>
                   </AuthProvider>
                </AppProvider>
                <Toaster
