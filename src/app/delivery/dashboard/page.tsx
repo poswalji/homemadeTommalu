@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { mealRoutes, RouteFilter } from '@/components/MealRoutes';
 import { useRouter } from "next/navigation";
+import { RiderProfileButton } from "@/components/rider-profile";
 import {Bike, RefreshCw, MapPin, Phone, Package, Utensils, X, AlertTriangle, LogOut, Receipt, Navigation} from "lucide-react";
 
 // API Base URL
@@ -344,6 +345,7 @@ export default function DeliveryDashboard() {
             <p className="text-xs font-bold text-orange-700">Tommalu Partner</p>
             <h1 className="font-bold truncate">{rider?.name || "My shift"}</h1>
           </div>
+          <RiderProfileButton base={API_BASE_URL} />
           <button aria-label="Refresh deliveries" className="rounded-xl p-3 bg-stone-100" onClick={handleRefresh} disabled={refreshing||!!actionLoadingId}><RefreshCw className={refreshing?"animate-spin":""} size={18}/></button>
           <button aria-label="Logout" onClick={handleLogout} className="p-3"><LogOut size={18}/></button>
         </div>
