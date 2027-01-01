@@ -51,7 +51,7 @@ export default function ForgotPasswordPage() {
       {/* Left image panel */}
       <div
         className="relative hidden md:block"
-        style={{ backgroundImage: "url('/bg2.jpg')", backgroundSize: 'cover', backgroundPosition: 'center' }}
+        style={{ backgroundImage: "url('/_next/image?url=%2Fbg2.jpg&w=1080&q=75')", backgroundSize: 'cover', backgroundPosition: 'center' }}
       >
         <div className="absolute inset-0 bg-black/30" />
         <div className="absolute inset-0 flex items-end p-8">

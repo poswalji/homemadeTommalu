@@ -13,6 +13,7 @@ import {
   type ResetPasswordData,
 } from '@/services/api/auth.api';
 import { useAuth } from '@/providers/auth-provider';
+import { cookieService } from '@/utills/cookies';
 
 // Query keys
 export const authKeys = {
@@ -25,6 +26,8 @@ export const useAuthMe = () => {
   return useQuery({
     queryKey: authKeys.me(),
     queryFn: async () => {
+      // The API authenticates Bearer tokens only. Guest sessions need no round trip.
+      if (!cookieService.getCurrentToken()) return { success: false, user: null };
       try {
         return await authApi.getMe();
       } catch (error) {
@@ -32,7 +35,6 @@ export const useAuthMe = () => {
         if (error && typeof error === 'object' && 'response' in error) {
           const axiosError = error as any;
           if (axiosError.response?.status === 401) {
-            const { cookieService } = await import('@/utills/cookies');
             cookieService.clearAuthData();
           }
         }

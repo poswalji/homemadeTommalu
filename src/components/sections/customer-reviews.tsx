@@ -51,7 +51,7 @@ export function CustomerReviews() {
       const timeout = window.setTimeout(() => controller.abort(), 8000);
       try {
         const response = await fetch(api.replace(/\/$/, "") + "/reviews/homepage", {
-          signal: controller.signal, credentials: "omit", cache: "no-store",
+          signal: controller.signal, credentials: "omit",
         });
         if (!response.ok) return null;
         const { success, data } = await response.json();

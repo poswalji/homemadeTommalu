@@ -104,7 +104,7 @@ export default function RegisterPage() {
     <div className='min-h-screen grid grid-cols-1 md:grid-cols-2'>
       <div
         className='relative hidden md:block'
-        style={{ backgroundImage: "url('/bg3.jpg')", backgroundSize: 'cover', backgroundPosition: 'center' }}
+        style={{ backgroundImage: "url('/_next/image?url=%2Fbg3.jpg&w=1080&q=75')", backgroundSize: 'cover', backgroundPosition: 'center' }}
       >
         <div className='absolute inset-0 bg-black/30' />
         <div className='absolute inset-0 flex items-end p-8'>
