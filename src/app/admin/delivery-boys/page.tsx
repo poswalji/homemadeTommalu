@@ -35,11 +35,26 @@ import {
 } from '@/services/api/dispatch.api';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 interface DeliveryBoy {
+  joiningDate?: string;
+  monthlySalary?: number;
+  employmentStatus?: string;
+  shift?: string;
   _id: string;
   name: string;
   phone: string;
   isActive: boolean;
   createdAt: string;
+}
+
+function staffData(form: HTMLFormElement) {
+  const values = new FormData(form);
+  const salary = values.get('salary');
+  return {
+    joiningDate: values.get('joiningDate') || null,
+    monthlySalary: salary ? Number(salary) : null,
+    shift: values.get('shift') || null,
+    employmentStatus: values.get('employmentStatus'),
+  };
 }
 
 const button =
@@ -542,11 +557,12 @@ export default function DeliveryManagementPage() {
     }
   };
 
-  const handleAddBoySubmit = async (e: React.FormEvent) => {
+  const handleAddBoySubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsBoySubmitting(true);
     try {
       await apiClient.post('/delivery-boys', {
+        ...staffData(e.currentTarget),
         name: boyFormName.trim(),
         phone: boyFormPhone.trim(),
         password: boyFormPassword.trim(),
@@ -565,17 +581,19 @@ export default function DeliveryManagementPage() {
     }
   };
 
-  const handleEditBoySubmit = async (e: React.FormEvent) => {
+  const handleEditBoySubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!editingBoy) return;
     setIsBoySubmitting(true);
     try {
-      const payload: { name: string; phone: string; password?: string } = {
+      const payload = {
+        ...staffData(e.currentTarget),
+        password: boyFormPassword.trim() || undefined,
         name: boyFormName.trim(),
         phone: boyFormPhone.trim(),
       };
-      if (boyFormPassword.trim()) payload.password = boyFormPassword.trim();
       await apiClient.put(`/delivery-boys/${editingBoy._id}`, payload);
+      invalidateDispatch();
       toast.success('Delivery boy updated successfully!');
       setIsEditBoyModalOpen(false);
       setBoyFormPassword('');
@@ -1260,9 +1278,14 @@ export default function DeliveryManagementPage() {
                           (b.isActive ? 'bg-emerald-50 text-emerald-800' : 'bg-stone-100')
                         }
                       >
-                        {b.isActive ? 'Active' : 'Inactive'}
+                        {b.employmentStatus || (b.isActive ? 'Active' : 'Inactive')}
                       </span>
                     </div>
+                    <p className="text-sm text-stone-600">
+                      {b.shift === 'Both' ? 'Lunch & dinner' : b.shift || 'Shift not set'} · {b.joiningDate
+                        ? 'Joined ' + new Date(b.joiningDate+'T00:00:00').toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'numeric'})
+                        : 'Joining date not set'}
+                    </p>
                     {isPerformanceLoading ? (
                       'Loading performance…'
                     ) : perf ? (
@@ -1657,10 +1680,10 @@ export default function DeliveryManagementPage() {
         <DialogContent className={modal}>
           <DialogHeader className="pr-6 text-left">
             <DialogTitle>{editingBoy ? 'Edit rider' : 'Add rider'}</DialogTitle>
-            <DialogDescription>Rider app login details</DialogDescription>
+            <DialogDescription>Profile and login details</DialogDescription>
           </DialogHeader>
           <form
-            className="grid min-w-0 gap-3 text-sm font-semibold"
+            className="grid min-w-0 grid-cols-1 gap-3 text-sm font-semibold"
             onSubmit={editingBoy ? handleEditBoySubmit : handleAddBoySubmit}
           >
             <label>
@@ -1685,11 +1708,32 @@ export default function DeliveryManagementPage() {
                 onChange={(e) => setBoyFormPhone(e.target.value)}
               />
             </label>
+            <label className="min-w-0">Joining date
+              <input name="joiningDate" type="date" className={field+' mt-1 block max-w-full'} defaultValue={editingBoy?.joiningDate || ''} />
+            </label>
+            <label>Monthly salary (₹)
+              <input name="salary" type="number" inputMode="decimal" min="0" max="9999999999.99" step="0.01"
+                placeholder="Not set" className={field+' mt-1'} defaultValue={editingBoy?.monthlySalary ?? ''} />
+            </label>
+            <div className="grid grid-cols-2 gap-2">
+              <label>Shift
+                <select name="shift" className={field+' mt-1'} defaultValue={editingBoy?.shift || ''}>
+                  <option value="">Not set</option><option>Lunch</option><option>Dinner</option><option>Both</option>
+                </select>
+              </label>
+              <label>Status
+                <select name="employmentStatus" className={field+' mt-1'} defaultValue={editingBoy?.employmentStatus || (editingBoy?.isActive === false ? 'Inactive' : 'Active')}>
+                  <option>Active</option><option>On leave</option><option>Inactive</option><option>Left</option>
+                </select>
+              </label>
+            </div>
+            <p className="text-xs font-normal text-stone-600">Only active riders can sign in and receive new deliveries. Reassign any pending stops separately.</p>
             <label>
               {editingBoy ? 'New password (optional)' : 'Password'}
               <input
                 type="password"
                 autoComplete="new-password"
+                minLength={6}
                 required={!editingBoy}
                 className={field + ' mt-1'}
                 value={boyFormPassword}
