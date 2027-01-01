@@ -28,6 +28,14 @@ function setupGlobalForegroundMessageListener() {
       return;
     }
     window.dispatchEvent(new Event('tommalu-notifications'));
+    // FCM can use foreground delivery when another Tommalu tab is visible.
+    if (/^\/admin(?:\/|$)/.test(window.location.pathname) && payload.data?.type === 'new_order'
+        && payload.data.url === '/admin/orders' && orderId) {
+      window.dispatchEvent(new CustomEvent('tommalu-admin-order', {detail: {
+        orderId, sentAt:Number(payload.data.alertSentAt || Date.now())
+      }}));
+      return;
+    }
     const dedupeKey = String(orderId || `${title}-${body}`);
 
     // Deduplicate: ignore if same alert was received in the last 60 seconds

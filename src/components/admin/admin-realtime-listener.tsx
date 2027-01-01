@@ -12,7 +12,7 @@ import { useRouter, usePathname } from "next/navigation";
 interface ActiveOrderAlert {
     orderNumber: string;
     customerName: string;
-    amount: string | number;
+    amount?: string | number;
     area?: string;
     mealType?: string;
     orderId?: string;
@@ -102,6 +102,7 @@ export function AdminRealtimeListener() {
     const [activeOrder, setActiveOrder] = useState<ActiveOrderAlert | null>(null);
 
     const audioRef = useRef<HTMLAudioElement | null>(null);
+    const audioReady = useRef(false);
     const [startedAt] = useState(() => Date.now());
     const ringTimeoutRef = useRef<NodeJS.Timeout | null>(null);
     const seenOrdersRef = useRef<Map<string, number>>(new Map());
@@ -140,7 +141,7 @@ export function AdminRealtimeListener() {
                 if (p !== undefined) {
                     p.catch((err) => {
                         console.warn("HTMLAudio blocked, falling back to Web Audio synth:", err.message);
-                        ringSynth.start();
+                        if (ringTimeoutRef.current) ringSynth.start();
                     });
                 }
             } else {
@@ -156,23 +157,45 @@ export function AdminRealtimeListener() {
             audio.loop = true;
             audio.volume = 0.9;
             audioRef.current = audio;
+            audioReady.current = false;
         } catch {
             // Fallback handled by ringSynth
         }
 
         // Unlock audio on first user click anywhere on page
         const unlockAudio = () => {
-            if (audioRef.current) {
-                audioRef.current.play().then(() => {
-                    audioRef.current?.pause();
-                    if (audioRef.current) audioRef.current.currentTime = 0;
-                }).catch(() => {});
-            }
+            const audio = audioRef.current;
+            if (!audio || !soundEnabled || audioReady.current || ringTimeoutRef.current) return;
+            audio.play().then(() => {
+                if (audio !== audioRef.current) return;
+                audioReady.current = true;
+                if (!ringTimeoutRef.current) {
+                    audio.pause();
+                    audio.currentTime = 0;
+                }
+            }).catch(() => {});
+
         };
 
         window.addEventListener("click", unlockAudio, { once: true });
         window.addEventListener("keydown", unlockAudio, { once: true });
 
+        function relay({orderId, sentAt}: {orderId?:string; sentAt?:number}) {
+            if (!orderId || !/^[a-f0-9]{24}$/i.test(orderId) || !sentAt || !Number.isFinite(sentAt)) return;
+            const now = Date.now();
+            if (now - sentAt >= 60000 || now - (seenOrdersRef.current.get(orderId) || 0) < 120000) return;
+            seenOrdersRef.current.set(orderId, now);
+            startRing({orderId, orderNumber:orderId.slice(-6).toUpperCase(),
+                customerName:'New order',timestamp:new Date().toLocaleTimeString()});
+            queryClient.invalidateQueries({queryKey:['adminOrders']});
+            queryClient.invalidateQueries({queryKey:['homemade-food','admin','orders']});
+        }
+        const fromWorker = (event: MessageEvent) => {
+            if (event.origin === window.location.origin && event.data?.kind === 'tommalu-admin-order') relay(event.data);
+        };
+        const foreground = (event: Event) => relay((event as CustomEvent).detail || {});
+        navigator.serviceWorker?.addEventListener('message', fromWorker);
+        window.addEventListener('tommalu-admin-order', foreground);
         const db = getDatabase(app);
         const recentOrdersRef = query(ref(db, "notifications/role:admin"), orderByChild("timestamp"), limitToLast(1));
 
@@ -269,6 +292,8 @@ export function AdminRealtimeListener() {
             if (pollingInterval) clearInterval(pollingInterval);
             window.removeEventListener("click", unlockAudio);
             window.removeEventListener("keydown", unlockAudio);
+            navigator.serviceWorker?.removeEventListener('message', fromWorker);
+            window.removeEventListener('tommalu-admin-order', foreground);
             unsubscribe();
             stopRing();
         };
@@ -356,15 +381,15 @@ export function AdminRealtimeListener() {
                                         👤 {activeOrder.customerName}
                                     </p>
                                     <p className="text-xs text-gray-600 mt-0.5">
-                                        📍 {activeOrder.area} {activeOrder.mealType ? `• ${activeOrder.mealType}` : ""}
+                                        {activeOrder.area ? "📍 " + activeOrder.area : "Open orders for details"} {activeOrder.mealType ? `• ${activeOrder.mealType}` : ""}
                                     </p>
                                 </div>
-                                <div className="text-right">
+                                {activeOrder.amount != null && <div className="text-right">
                                     <p className="text-xs text-gray-500 font-medium">Total Amount</p>
                                     <p className="text-2xl font-black text-orange-600">
                                         ₹{activeOrder.amount}
                                     </p>
-                                </div>
+                                </div>}
                             </div>
 
                             <div className="mt-4 flex gap-3">

@@ -44,7 +44,20 @@ try {
   const recentSwAlerts = new Map();
 
   messaging.onBackgroundMessage((payload) => {
-    if (payload.notification) return; // Firebase has already displayed this message.
+    // Firebase displays notification payloads itself. Forward only a fresh order
+    // to one running admin tab, without generating a second system notification.
+    if (payload.notification) {
+      const data = payload.data;
+      if (data?.type !== 'new_order' || !data.orderId || data.url !== '/admin/orders') return;
+      return self.clients.matchAll({type:'window', includeUncontrolled:true}).then(tabs => {
+        const admin = tabs.find(tab => {
+          const url = new URL(tab.url);
+          return url.origin === self.location.origin && /^\/admin(?:\/|$)/.test(url.pathname);
+        });
+        admin?.postMessage({kind:'tommalu-admin-order', orderId:data.orderId,
+          sentAt:Number(data.alertSentAt || payload.sentTime || Date.now())});
+      });
+    }
     const orderId = payload.data?.orderId || payload.data?.relatedId || '';
     const dedupeKey = String(payload.messageId || [orderId,payload.data?.type,payload.data?.title,payload.data?.body].join('|'));
 
