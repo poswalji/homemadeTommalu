@@ -1,5 +1,6 @@
 "use client";
 
+import { Payroll } from '@/components/rider-payroll';
 import { useEffect, useState } from "react";
 import { Dialog, DialogContent, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
 
@@ -54,6 +55,7 @@ export function RiderProfileButton({base}: {base:string}) {
       <DialogTitle>My profile</DialogTitle>
       <DialogDescription>Contact your admin to update these details.</DialogDescription>
       <Details base={base} />
+      <Payroll base={base} />
     </DialogContent>
   </Dialog>;
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { Payroll } from '@/components/rider-payroll';
 import { useState, useMemo, useEffect } from 'react';
 import { ArrangeRoute, mealRoutes, RouteFilter } from '@/components/MealRoutes';
 import apiClient, { handleApiError } from '@/lib/axios';
@@ -1315,6 +1316,7 @@ export default function DeliveryManagementPage() {
                       <p>No performance data for this date.</p>
                     )}
                     <div className="grid grid-cols-2 gap-2">
+                      <Payroll rider={b} />
                       <button className={outline} onClick={() => openBoy(b)}>
                         Edit rider
                       </button>
