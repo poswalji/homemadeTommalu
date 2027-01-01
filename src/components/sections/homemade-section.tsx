@@ -1,5 +1,6 @@
 "use client";
 
+import { WhatsAppChannel } from "@/components/whatsapp-channel";
 import { regularMenu } from '@/utils/regularMenu';
 import { useState } from "react";
 
@@ -486,6 +487,7 @@ export function HomemadeSection() {
                     )}
                 </>
             )}
+            <WhatsAppChannel placement="menu" />
         </div>
     );
 }
