@@ -13,6 +13,11 @@ import {
 type Props = { rider?: { _id: string; name: string }; base?: string };
 type Sheet = {
   today: string;
+  start: string;
+  end: string;
+  month: string;
+  current: string;
+  automatic: string[];
   joiningDate?: string;
   revision: number;
   base: number | null;
@@ -69,55 +74,16 @@ export function Payroll(props: Props) {
   );
 }
 function Months(props: Props) {
-  const [current] = useState(() =>
-    new Date(Date.now() + 19800000).toISOString().slice(0, 7),
-  );
-  const [month, setMonth] = useState(current);
-  const [busy, setBusy] = useState(false);
-  return (
-    <>
-      <div className="flex items-center justify-between">
-        <button
-          aria-label="Previous month"
-          className={btn}
-          disabled={busy || month === '2000-01'}
-          onClick={() => setMonth(offset(month, -1))}
-        >
-          <ChevronLeft />
-        </button>
-        <strong>
-          {new Date(month + '-01').toLocaleDateString('en-IN', {
-            month: 'long',
-            year: 'numeric',
-            timeZone: 'UTC',
-          })}
-        </strong>
-        <button
-          aria-label="Next month"
-          className={btn}
-          disabled={busy || month >= current}
-          onClick={() => setMonth(offset(month, 1))}
-        >
-          <ChevronRight />
-        </button>
-      </div>
-      <Statement
-        key={month}
-        {...props}
-        month={month}
-        busy={busy}
-        setBusy={setBusy}
-      />
-    </>
-  );
+  const [month, setMonth] = useState('current');
+  return <Statement {...props} key={month} month={month} setMonth={setMonth} />;
 }
 function Statement({
   rider,
   base,
   month,
-  busy,
-  setBusy,
-}: Props & { month: string; busy: boolean; setBusy: (_b: boolean) => void }) {
+  setMonth,
+}: Props & { month: string; setMonth: (_month: string) => void }) {
+  const [busy, setBusy] = useState(false);
   const [data, setData] = useState<Sheet>();
   const [tab, setTab] = useState('Attendance');
   const [kind, setKind] = useState('Advance');
@@ -160,6 +126,7 @@ function Statement({
       const result = await apiClient.post(path, {
         ...action,
         revision: data.revision,
+        cycleStart: data.start,
         baseSeen: data.base,
       });
       if (!result.data.success || !result.data.data) throw Error();
@@ -186,18 +153,20 @@ function Statement({
     today,
     joiningDate,
   } = data;
-  const last =
-    month === today.slice(0, 7)
-      ? today
-      : new Date(Date.parse(offset(month, 1) + '-01') - 86400000)
-          .toISOString()
-          .slice(0, 10);
+  const last = today < data.end ? today : data.end;
   const days = Array.from(
-    { length: Number(last.slice(-2)) },
-    (_, i) => month + '-' + String(i + 1).padStart(2, '0'),
-  )
-    .filter((d) => !joiningDate || d >= joiningDate)
-    .reverse();
+    { length: 1 + (Date.parse(last) - Date.parse(data.start)) / 86400000 },
+    (_, i) =>
+      new Date(Date.parse(last) - i * 86400000).toISOString().slice(0, 10),
+  ).filter((d) => !joiningDate || d >= joiningDate);
+  const cycleLabel = (d: string) =>
+    new Date(d).toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      year: 'numeric',
+      timeZone: 'UTC',
+    });
+  const period = cycleLabel(data.start) + ' – ' + cycleLabel(data.end);
   const lines = [
     ['Base salary', money(data.base)],
     ['Attendance bonus', money(bonus)],
@@ -212,6 +181,37 @@ function Statement({
   ];
   return (
     <>
+      <div className="flex items-center justify-between text-center">
+        <button
+          aria-label="Previous cycle"
+          className={btn}
+          disabled={
+            busy ||
+            data.month === '2000-01' ||
+            (!!joiningDate && data.month <= joiningDate.slice(0, 7))
+          }
+          onClick={() => setMonth(offset(data.month, -1))}
+        >
+          <ChevronLeft />
+        </button>
+        <div>
+          <p className="text-xs text-stone-500">Salary cycle</p>
+          <strong className="text-xs sm:text-sm">{period}</strong>
+        </div>
+        <button
+          aria-label="Next cycle"
+          className={btn}
+          disabled={busy || data.month >= data.current}
+          onClick={() => setMonth(offset(data.month, 1))}
+        >
+          <ChevronRight />
+        </button>
+      </div>
+      {!joiningDate && (
+        <p className="text-xs text-amber-800">
+          Calendar month used until joining date is set.
+        </p>
+      )}
       <div className="bg-emerald-950 text-white rounded-2xl p-4">
         <p>{balance !== null && balance < 0 ? 'Extra paid' : 'Balance due'}</p>
         <strong className="text-2xl">
@@ -254,8 +254,8 @@ function Statement({
       {tab === 'Attendance' && (
         <>
           <p className="text-xs text-stone-600">
-            ₹500 every 30 consecutive present days, across months. ₹80 once per
-            day with 41+ delivered orders.
+            First delivery marks Present. ₹500 every 30 consecutive present
+            days, across cycles. ₹80 once per day with 41+ delivered orders.
           </p>
           {!days.length && <p>Before joining date</p>}
           {days.map((date) => (
@@ -266,6 +266,9 @@ function Statement({
               <div>
                 <b>{dayLabel(date)}</b> · {orders[date] || 0} delivered
                 <div className="text-xs text-emerald-800">
+                  {data.automatic.includes(date) && (
+                    <span className="block">Auto · Delivery</span>
+                  )}
                   {data.bonusDates.includes(date) && '+₹500 bonus '}
                   {orders[date] >= 41 && '+₹80 incentive'}
                 </div>
@@ -291,7 +294,9 @@ function Statement({
                   }
                 >
                   {['Unmarked', 'Present', 'Absent', 'Leave'].map((s) => (
-                    <option key={s}>{s}</option>
+                    <option key={s} value={s}>
+                      {s === 'Unmarked' && orders[date] ? 'Reset to auto' : s}
+                    </option>
                   ))}
                 </select>
               ) : (
@@ -330,7 +335,7 @@ function Statement({
                 setMessage('');
               }}
             >
-              Edit this month’s base
+              Edit this cycle’s base
             </button>
           )}
         </>
@@ -352,7 +357,7 @@ function Statement({
                       ' · ' +
                       money(amount) +
                       ' · ' +
-                      (date || month) +
+                      (date || period) +
                       '? This only updates records.',
                   )
                 )
@@ -378,7 +383,7 @@ function Statement({
                   <option value="Advance">Advance paid</option>
                   <option value="Salary">Salary paid</option>
                   <option value="Deduction">Deduction</option>
-                  <option value="Base">Monthly base</option>
+                  <option value="Base">Cycle base</option>
                 </select>
               </label>
               <label className="block">
@@ -428,7 +433,7 @@ function Statement({
                 {busy ? 'Saving…' : 'Save record'}
               </button>
               <p className="text-xs text-stone-600">
-                No money is transferred. Payments reduce this month’s balance.
+                No money is transferred. Payments reduce this cycle’s balance.
               </p>
             </form>
           )}
