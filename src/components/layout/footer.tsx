@@ -1,3 +1,4 @@
+import { WhatsAppChannel } from "@/components/whatsapp-channel";
 import Image from "next/image";
 import Link from "next/link";
 import { ChevronDown, ChevronRight, MessageCircle, Phone, Star } from "lucide-react";
@@ -25,6 +26,7 @@ export function Footer() {
                 <MessageCircle size={18} aria-hidden="true" /> WhatsApp
               </a>
             </div>
+            <WhatsAppChannel placement="footer" />
           </div>
           <div className="md:pt-3">
             <Link href="/customer/orders" className="flex items-center gap-3 rounded-2xl border border-orange-200 bg-white p-4 hover:border-orange-400">

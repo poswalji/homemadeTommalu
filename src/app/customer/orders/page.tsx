@@ -1,4 +1,5 @@
 'use client';
+import { CheckoutChannel } from "@/components/checkout-channel";
 import { deliveryProgress } from "@/lib/delivery-progress";
 import { orderReference } from "@/lib/order-reference";
 
@@ -43,6 +44,7 @@ export default function CustomerOrdersPage() {
         <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">My orders</h1>
         <Link href="/homemade" className={action + ' bg-orange-100 text-orange-900 hover:bg-orange-200'}><ShoppingBag size={16} />New order</Link>
       </div>
+      <CheckoutChannel />
       <div className="relative">
         <Search size={18} className="absolute top-3.5 left-3.5 text-stone-500" />
         <input type="search" aria-label="Search orders" placeholder="Search by dish, status or order ID"

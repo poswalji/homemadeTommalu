@@ -154,7 +154,8 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
         toast.success("Order placed successfully!");
         queryClient.invalidateQueries({ queryKey: ordersKeys.my() });
         finishCheckout();
-        router.replace(!user && orderId ? "/orders/" + encodeURIComponent(orderId) : "/customer/orders");
+        const destination = !user && orderId ? "/orders/" + encodeURIComponent(orderId) : "/customer/orders";
+        router.replace(destination + "?placed=1");
     }
 
     const placeOrderMutation = useMutation({

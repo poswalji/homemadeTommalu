@@ -1,4 +1,5 @@
 'use client';
+import { CheckoutChannel } from "@/components/checkout-channel";
 import { deliveryProgress } from '@/lib/delivery-progress';
 import { orderReference } from "@/lib/order-reference";
 
@@ -130,6 +131,7 @@ export default function PublicOrderTrackingPage() {
             : <p className="text-gray-600">Track your order status</p>}
         </div>
 
+        <CheckoutChannel />
         <Card className="p-4 sm:p-8 mb-6">
           <div className="flex items-center justify-between flex-wrap gap-2 mb-6">
             <div>
@@ -269,4 +271,3 @@ export default function PublicOrderTrackingPage() {
     </div>
   );
 }
-
