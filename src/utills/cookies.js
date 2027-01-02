@@ -1,4 +1,5 @@
 // Cookie utility functions - Works in browser only
+let access = null;
 class CookieService {
   // Check if we're in browser
   _isBrowser() {
@@ -34,14 +35,18 @@ class CookieService {
   }
 
   // Set auth data
-  setAuthData(token, days = 7) {
-    this.set('token', token, days);
+  setAuthData(token) {
+    if (!this._isBrowser() || !token) return;
+    if (this.get('token') === token) return; // Preserve existing sessions during migration.
+    access = token;
+    this.delete('token');
+    this.set('sessionActive', '1', 30);
   }
 
   // Set user json
   setUser(user, days = 7) {
     try {
-      const value = JSON.stringify(user || null);
+      const value = encodeURIComponent(JSON.stringify({ id: user?.id, _id: user?._id, name: user?.name, role: user?.role }));
       this.set('user', value, days);
     } catch {
       // ignore
@@ -50,6 +55,8 @@ class CookieService {
 
   // Clear auth data
   clearAuthData() {
+    access = null;
+    this.delete('sessionActive');
     this.delete('token');
     this.delete('user');
     this.delete('guestId');
@@ -58,18 +65,19 @@ class CookieService {
 
   // Check if authenticated
   isAuthenticated() {
-    return !!this.get('token');
+    return !!this.getCurrentToken() || !!this.get('sessionActive');
   }
 
   // Get current user
   getCurrentUser() {
     const user = this.get('user');
-    return user ? JSON.parse(user) : null;
+    try { return user ? JSON.parse(user.startsWith('{') ? user : decodeURIComponent(user)) : null; }
+    catch { return null; }
   }
 
   // Get current token
   getCurrentToken() {
-    return this.get('token');
+    return access || this.get('token');
   }
 }
 

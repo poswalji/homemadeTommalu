@@ -14,9 +14,45 @@ export const apiClient: AxiosInstance = axios.create({
   withCredentials: true,
 });
 
+let pending: Promise<string> | undefined;
+async function getAccess() {
+  if (pending) return pending;
+  const renew = async () => {
+    if (!cookieService.isAuthenticated()) throw new Error('Session closed');
+    const response = await axios.post('/api/session?action=refresh', {}, {timeout:15000});
+    const token = response.data?.token;
+    if (!token || !cookieService.isAuthenticated()) throw new Error('Session closed');
+    cookieService.setAuthData(token);
+    return token as string;
+  };
+  pending = Promise.resolve(typeof navigator !== 'undefined' && navigator.locks
+    ? navigator.locks.request('tommalu-session', renew) : renew())
+    .catch(error => {
+      if ([401,403].includes(error.response?.status)) cookieService.clearAuthData();
+      throw error;
+    }).finally(() => { pending = undefined; });
+  return pending;
+}
+
+function due(token: string) {
+  try {
+    const payload = JSON.parse(atob(token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/')));
+    return payload.sid && payload.exp * 1000 < Date.now() + 60000;
+  } catch { return false; }
+}
+
 // Request interceptor - Add auth token to requests
 apiClient.interceptors.request.use(
-  (config: InternalAxiosRequestConfig) => {
+  async (config: InternalAxiosRequestConfig) => {
+    const action = config.url?.match(/^\/auth\/(login|google|verify-email|reset-password|logout)$/)?.[1];
+    if (action) {
+      config.baseURL = '';
+      config.url = '/api/session?action=' + action;
+      config.data ??= {};
+      const current = cookieService.getCurrentToken();
+      if (current && action === 'logout') config.headers.Authorization = 'Bearer ' + current;
+      return config;
+    }
     const publicRead = config.method?.toLowerCase() === 'get' &&
       ['/homemade/today', '/homemade/plans'].includes(config.url ?? '');
     if (publicRead) {
@@ -25,7 +61,9 @@ apiClient.interceptors.request.use(
       config.headers.delete('Content-Type');
       return config;
     }
-    const token = cookieService.getCurrentToken();
+    let token = cookieService.getCurrentToken();
+    if (!config.url?.startsWith('/auth/forgot-password') && cookieService.get('sessionActive') &&
+        (!token || due(token))) token = await getAccess();
 
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
@@ -46,43 +84,15 @@ apiClient.interceptors.response.use(
   async (error: AxiosError) => {
     const originalRequest = error.config as InternalAxiosRequestConfig & { _retry?: boolean };
 
-    // Handle 401 Unauthorized - Try refresh once only if user had an active session and request is not a payment endpoint
-    const currentToken = cookieService.getCurrentToken();
-    const requestUrl = (originalRequest?.url || '').toString();
-    const isPaymentEndpoint = requestUrl.includes('/payments/') || requestUrl.includes('/create-order');
-
-    if (error.response?.status === 401 && !originalRequest._retry && currentToken && !isPaymentEndpoint) {
+    // Never replay writes, checkout, or payment requests.
+    if (error.response?.status === 401 && originalRequest?.method === 'get' &&
+        !originalRequest._retry && originalRequest.headers.Authorization &&
+        !/payments?|create-order|checkout/i.test(originalRequest.url || '') &&
+        cookieService.get('sessionActive')) {
       originalRequest._retry = true;
-
-      try {
-        const resp = await axios.post(
-          `${API_BASE_URL}/auth/refresh`,
-          {},
-          { withCredentials: true }
-        );
-        const newToken = (resp.data as { token?: string })?.token;
-        if (newToken) {
-          cookieService.setAuthData(newToken);
-          // retry original request with new token
-          originalRequest.headers = originalRequest.headers || {};
-          (originalRequest.headers as Record<string, string>).Authorization = `Bearer ${newToken}`;
-          return apiClient(originalRequest);
-        }
-      } catch {
-        // fallthrough to clear
-      }
-
-      // If refresh failed, clear auth if it was an authenticated request or auth endpoint
-      const hadAuthHeader = !!(
-        originalRequest.headers &&
-        (originalRequest.headers as Record<string, unknown>).Authorization
-      );
-      const url = (originalRequest.url || '').toString();
-      const isAuthEndpoint = url.includes('/auth/');
-
-      if (hadAuthHeader || isAuthEndpoint) {
-        cookieService.clearAuthData();
-      }
+      const current = cookieService.getCurrentToken();
+      if (!current || originalRequest.headers.Authorization === 'Bearer ' + current) await getAccess();
+      return apiClient(originalRequest);
     }
 
     // Handle 403 Forbidden
@@ -152,4 +162,3 @@ export const handleApiError = (error: unknown): string => {
 };
 
 export default apiClient;
-
