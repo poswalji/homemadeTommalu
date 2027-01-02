@@ -58,6 +58,7 @@ export default function AdminDashboard(){
   const pending=Array.isArray(requests.data?.data)?requests.data.data.length:null;
   const busy=summary.isFetching||requests.isFetching;
   const count=(n?:number|null)=>n??(summary.isLoading?'…':'—');
+  const amount=(value?:number)=>value==null?count():rupees(value);
   const refresh=async()=>{
     const results=await Promise.all([summary.refetch(),requests.refetch()]);
     if(results.some(r=>r.isError))toast.error('Could not refresh all totals');
@@ -91,14 +92,38 @@ export default function AdminDashboard(){
       <Link prefetch={false} href="/admin/homemade-food" className={action+' border bg-white hover:bg-orange-50'}><ChefHat size={16}/>Edit menu</Link>
       <button className={action+' border bg-white hover:bg-orange-50'} onClick={()=>setForm('subscriber')}><Plus size={15}/>Subscriber</button>
     </div>
+    <section aria-label="Today’s sales and collection" className="grid gap-3 md:grid-cols-2">
+      <div className="rounded-2xl border border-orange-200 bg-orange-50 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-bold">Total sales</h2>
+          <strong className="text-2xl tabular-nums text-orange-900">{amount(stats?.totalSales)}</strong>
+        </div>
+        <p className="mb-3 text-xs text-stone-600">Delivered today · IST</p>
+        <dl className="space-y-2 border-t border-orange-200 pt-3">
+          <div className="flex justify-between gap-2"><dt>Regular order sales</dt><dd className="font-semibold">{amount(stats?.regularOrderSales)}</dd></div>
+          <div className="flex justify-between gap-2"><dt>Tiffin sales <span className="text-xs text-stone-600">({count(stats?.deliveredTiffinMeals)} meals)</span></dt><dd className="font-semibold">{amount(stats?.tiffinSales)}</dd></div>
+        </dl>
+        {stats?.unpricedStops>0 && <p role="alert" className="mt-2 text-xs font-semibold text-red-800">Incomplete sales · Check plan details for {stats.unpricedStops} delivered stops.</p>}
+      </div>
+      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-4">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-bold">Collection</h2>
+          <strong className="text-2xl tabular-nums text-emerald-900">{amount(stats?.totalCollection)}</strong>
+        </div>
+        <p className="mb-3 text-xs text-stone-600">Payments recorded today · Includes advances</p>
+        <dl className="space-y-2 border-t border-emerald-200 pt-3">
+          <div className="flex justify-between gap-2"><dt>Regular orders</dt><dd className="font-semibold">{amount(stats?.regularCollection)}</dd></div>
+          <div className="flex justify-between gap-2"><dt>Tiffin payments</dt><dd className="font-semibold">{amount(stats?.tiffinCollection)}</dd></div>
+        </dl>
+      </div>
+    </section>
     <div className="grid items-stretch gap-3 lg:grid-cols-[1.15fr_1fr]">
       <section aria-label="Today" className="flex flex-col justify-between rounded-2xl bg-[#24251f] text-white">
         <div className="grid grid-cols-[1fr_1fr_1.3fr] gap-2 p-4 sm:p-5">
           <div><p className="text-xs text-stone-300">Thali orders</p><strong className="mt-1 block text-2xl">{count(stats?.dailyOrdersCount)}</strong></div>
           <div><p className="text-xs text-stone-300">Tiffin stops</p><strong className="mt-1 block text-2xl">{count(delivery?.tiffinDeliveriesCount)}</strong></div>
-          <Link prefetch={false} href="/admin/analytics">
-            <p className="flex flex-wrap items-center gap-1 text-xs text-stone-300">Delivered sales<ArrowRight className="hidden sm:block" size={12}/></p>
-            <strong className="mt-1 block text-xl text-orange-300 sm:text-2xl">{stats?.deliveredRevenue==null?count():rupees(stats.deliveredRevenue)}</strong>
+          <Link prefetch={false} href="/admin/analytics" className="flex items-center justify-end gap-1 font-semibold text-orange-300">
+            Analytics <ArrowRight size={14}/>
           </Link>
         </div>
         <div className="grid grid-cols-2 divide-x divide-white/15 border-t border-white/15">
@@ -141,3 +166,4 @@ export default function AdminDashboard(){
     {form==='subscriber'&&<NewSubscriber isOpen onClose={()=>setForm(null)} onSuccess={()=>{setForm(null);void refresh()}}/>}
   </div>
 }
+
