@@ -131,7 +131,7 @@ export const authApi = {
       if (response.data?.token) {
         cookieService.setAuthData(response.data.token);
       }
-      if (response.data?.user) {
+      if (response.data?.token && response.data?.user) {
         cookieService.setUser(response.data.user);
       }
 
@@ -348,4 +348,3 @@ export const authApi = {
     }
   },
 };
-

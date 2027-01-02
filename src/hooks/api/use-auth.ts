@@ -27,7 +27,7 @@ export const useAuthMe = () => {
     queryKey: authKeys.me(),
     queryFn: async () => {
       // The API authenticates Bearer tokens only. Guest sessions need no round trip.
-      if (!cookieService.getCurrentToken()) return { success: false, user: null };
+      if (!cookieService.isAuthenticated()) return { success: false, user: null };
       try {
         return await authApi.getMe();
       } catch (error) {
@@ -54,7 +54,7 @@ export const useRegister = () => {
   return useMutation({
     mutationFn: (data: RegisterData) => authApi.register(data),
     onSuccess: (data) => {
-      if (data.success && data.user) {
+      if (data.success && data.token && data.user) {
         queryClient.setQueryData(authKeys.me(), { success: true, user: data.user });
         // Redirect is handled by the component to support role-based routing
       }
@@ -192,4 +192,3 @@ export const useResetPassword = () => {
     },
   });
 };
-
