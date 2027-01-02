@@ -6,6 +6,11 @@ export type UserRole = 'customer' | 'storeOwner' | 'admin';
 export type AddressLabel = 'Home' | 'Work' | 'Other';
 
 export interface Address {
+  _id?: string;
+  phone?: string;
+  area?: string;
+  locationLink?: string;
+  coordinates?: {lat:number;lng:number};
   label?: AddressLabel;
   street: string;
   city: string;
