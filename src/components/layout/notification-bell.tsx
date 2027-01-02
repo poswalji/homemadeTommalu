@@ -9,10 +9,12 @@ import { toast } from 'sonner';
 import { useAuth } from '@/providers/auth-provider';
 import { usePushNotifications } from '@/hooks/use-push-notifications';
 import { notificationsApi, type Notification as Notice } from '@/services/api/notifications.api';
+import { disputePath } from '@/lib/dispute-alert';
 import { reviewPath } from '@/lib/review-alert';
 import { orderPath } from '@/lib/order-alert';
 
 function destination(n: Notice, admin: boolean) {
+  if (n.type.startsWith('dispute_')) return disputePath(n.type,n.metadata?.disputeId || n.relatedId,n.id);
   if (n.type === 'review_created' || n.type === 'review_replied') {
     return reviewPath(n.type, n.metadata?.reviewId || n.relatedId, n.id);
   }
@@ -49,11 +51,14 @@ export function NotificationBell() {
     const refresh = () => { void client.invalidateQueries({queryKey:['notifications', account]}); };
     window.addEventListener('tommalu-notifications', refresh);
     window.addEventListener('focus', refresh);
+    const refreshTickets = () => { void client.invalidateQueries({queryKey:['disputes']}); };
+    window.addEventListener('tommalu-disputes',refreshTickets);
     const syncFailed = () => setFailed(true);
     window.addEventListener('tommalu-push-failed', syncFailed);
     return () => {
       window.removeEventListener('tommalu-notifications', refresh);
       window.removeEventListener('focus', refresh);
+      window.removeEventListener('tommalu-disputes',refreshTickets);
       window.removeEventListener('tommalu-push-failed', syncFailed);
     };
   }, [account, client]);
@@ -125,7 +130,8 @@ export function NotificationBell() {
                 const order = n.type.startsWith('order_') || n.relatedModel === 'Order';
                 const stage = String(n.metadata?.status || n.title).toLowerCase();
                 const review = n.type === 'review_created' || n.type === 'review_replied';
-                const Icon = review ? MessageSquareText : /delivered|confirmed/.test(stage) ? PackageCheck : /delivery|picked/.test(stage) ? Truck : /prepar/.test(stage) ? CookingPot : order ? ShoppingBag : Bell;
+                const dispute = n.type.startsWith('dispute_');
+                const Icon = review || dispute ? MessageSquareText : /delivered|confirmed/.test(stage) ? PackageCheck : /delivery|picked/.test(stage) ? Truck : /prepar/.test(stage) ? CookingPot : order ? ShoppingBag : Bell;
                 const date = new Date(n.createdAt);
                 const contents = <>
                   <span className={'grid size-10 shrink-0 place-items-center rounded-2xl '+(n.read ? 'bg-stone-100 text-stone-600' : 'bg-orange-100 text-orange-800')}><Icon size={20}/></span>
@@ -134,14 +140,14 @@ export function NotificationBell() {
                     <span className="mt-1 block text-sm leading-5 text-stone-700">{n.message}</span>
                     <span className="mt-2 flex flex-wrap items-center justify-between gap-1 text-xs text-stone-500">
                       {Number.isFinite(+date) && <time dateTime={date.toISOString()}>{formatDistanceToNow(date,{addSuffix:true})}</time>}
-                      {href && <span className="inline-flex items-center font-bold text-orange-800">{review ? 'View review' : order ? 'View order' : 'View'}<ChevronRight size={14}/></span>}
+                      {href && <span className="inline-flex items-center font-bold text-orange-800">{dispute ? 'View dispute' : review ? 'View review' : order ? 'View order' : 'View'}<ChevronRight size={14}/></span>}
                     </span>
                   </span>
                   {!n.read && <span aria-label="Unread" className="mt-1.5 size-2 shrink-0 rounded-full bg-orange-600"/>}
                 </>;
                 const style = 'flex w-full gap-3 border-b border-stone-100 px-4 py-4 text-left hover:bg-stone-50 '+(n.read ? 'bg-white' : 'bg-orange-50/60');
                 const mark = () => { if (!n.read) void update('read', n.id); };
-                return href ? <Link prefetch={false} className={style} key={n.id} href={href} onClick={() => {if (!review) mark(); close();}}>{contents}</Link>
+                return href ? <Link prefetch={false} className={style} key={n.id} href={href} onClick={() => {if (!review && !dispute) mark(); close();}}>{contents}</Link>
                   : <button type="button" className={style} key={n.id} onClick={mark}>{contents}</button>;
               })}
             {entries.length > 0 && <div className="flex flex-wrap justify-between p-3">

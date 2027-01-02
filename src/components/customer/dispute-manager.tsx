@@ -1,4 +1,6 @@
 'use client';
+import Link from 'next/link';
+import { DisputeUpdates } from '@/components/customer/dispute-updates';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useAuthMe, useMyDisputes, useCreateDispute } from '@/hooks/api';
@@ -110,23 +112,8 @@ export function DisputeManager() {
                 {d.title !== types[d.type] && <p className="text-xs text-stone-500">{types[d.type]}</p>}
                 <h3 className="font-bold">{d.title}</h3>
               </div>
-              {d.refund?.state && (
-                <p className="rounded-xl bg-stone-100 p-3 text-sm font-bold capitalize">
-                  Refund · ₹{d.refund.amount} · {d.refund.state}
-                </p>
-              )}
-              {d.resolution?.action && (
-                <div className="rounded-xl bg-orange-50 p-3 text-sm">
-                  <b>Tommalu response</b>
-                  <p>
-                    {d.resolution.notes ||
-                      d.resolution.action.replaceAll('_', ' ')}
-                  </p>
-                  {!d.refund && !!d.resolution.amount && (
-                    <p>₹{d.resolution.amount}</p>
-                  )}
-                </div>
-              )}
+              <DisputeUpdates ticket={d} />
+              <Link href={'/customer/disputes/'+(d._id||d.id)} className="block py-2 text-sm font-bold text-orange-800">View dispute →</Link>
               <details>
                 <summary className="cursor-pointer py-2 text-sm font-bold text-orange-800">
                   Your report

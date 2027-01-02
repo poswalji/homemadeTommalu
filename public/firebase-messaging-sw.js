@@ -1,15 +1,18 @@
-// Register before Firebase so a background click opens the exact review,
+// Register before Firebase so a background click opens the exact review or dispute,
 // even if an unrelated Tommalu tab is already running.
 self.addEventListener('notificationclick', event => {
   const raw = event.notification.data;
   const data = raw?.FCM_MSG?.data || raw;
-  if (!['review_created', 'review_replied'].includes(data?.type)) return;
+  const dispute = ['dispute_created','dispute_replied','dispute_resolved'].includes(data?.type);
+  if (!dispute && !['review_created', 'review_replied'].includes(data?.type)) return;
   event.stopImmediatePropagation();
   event.notification.close();
-  const page = data.type === 'review_created' ? '/admin/reviews' : '/customer/reviews';
-  const target = new URL(page, self.location.origin);
-  if (/^[a-f0-9]{24}$/i.test(data.reviewId)) {
-    target.searchParams.set('reviewId', data.reviewId);
+  const role = data.type.endsWith('_created') ? '/admin' : '/customer';
+  const target = new URL(role + (dispute ? '/disputes' : '/reviews'), self.location.origin);
+  const id = dispute ? data.disputeId : data.reviewId;
+  if (/^[a-f0-9]{24}$/i.test(id)) {
+    if (dispute) target.pathname += '/' + id;
+    else target.searchParams.set('reviewId', id);
     if (/^[a-f0-9]{24}$/i.test(data.notificationId)) target.searchParams.set('notice', data.notificationId);
   }
   event.waitUntil((async () => {

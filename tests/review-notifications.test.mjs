@@ -41,3 +41,12 @@ test('orders keep their own click handler and invalid IDs stay within the accoun
   assert.equal((await simulate({type:'order_created'})).stopped,false);
   assert.deepEqual((await simulate({type:'review_replied',reviewId:'../other'})).visits,[origin+'/customer/reviews']);
 });
+test('dispute alerts open a specific ticket for the correct role',async()=>{
+  for(const type of ['dispute_created','dispute_replied','dispute_resolved']){
+    const page=origin+(type==='dispute_created'?'/admin':'/customer')+'/disputes';
+    const data={type,disputeId:reviewId,notificationId,url:'https://invalid.example'};
+    for(const payload of [data,{FCM_MSG:{data}}])
+      assert.deepEqual((await simulate(payload)).visits,[page+'/'+reviewId+'?notice='+notificationId]);
+    assert.deepEqual((await simulate({...data,disputeId:'../other'})).visits,[page]);
+  }
+});

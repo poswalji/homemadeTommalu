@@ -1,3 +1,7 @@
+import {useEffect} from 'react';
+import {useSearchParams} from 'next/navigation';
+import {notificationsApi} from '@/services/api/notifications.api';
+import {useAuth} from '@/providers/auth-provider';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { disputesApi, type CreateDisputeData, type ResolveDisputeData } from '@/services/api/disputes.api';
 import { disputeKeys } from '@/config/query.config';
@@ -30,11 +34,23 @@ export const useStoreDisputes = (params?: {
 
 // Get dispute by ID
 export const useDisputeById = (id: string) => {
-  return useQuery({
-    queryKey: disputeKeys.detail(id),
-    queryFn: () => disputesApi.getDisputeById(id),
-    enabled: !!id,
+  const client=useQueryClient();
+  const {user}=useAuth();
+  const account=user?._id || user?.id;
+  const notice=useSearchParams()?.get('notice');
+  const result=useQuery({
+    queryKey:[...disputeKeys.detail(id),account,notice],
+    queryFn:()=>disputesApi.getDisputeById(id),
+    enabled:!!account && /^[a-f0-9]{24}$/i.test(id),
+    retry:false,
+    staleTime:0,
   });
+  const loaded=result.data?.data;
+  useEffect(()=>{
+    if(!notice || !/^[a-f0-9]{24}$/i.test(notice) || (loaded?._id||loaded?.id)!==id) return;
+    void notificationsApi.markAsRead(notice).then(()=>client.invalidateQueries({queryKey:['notifications']})).catch(()=>{});
+  },[client,notice,id,loaded?._id,loaded?.id]);
+  return result;
 };
 
 // Create dispute mutation

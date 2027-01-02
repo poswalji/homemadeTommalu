@@ -10,7 +10,7 @@ export default function CustomerLayout({ children }: { children: React.ReactNode
   const { isLoading, isAuthenticated } = useAuth();
   const pathname = usePathname() || '/customer';
   const search = useSearchParams();
-  const returnUrl = pathname === '/customer/reviews' && search?.has('reviewId')
+  const returnUrl = (pathname === '/customer/reviews' || pathname.startsWith('/customer/disputes/')) && search
     ? pathname + '?' + search.toString() : pathname;
   return (
     <Suspense>
