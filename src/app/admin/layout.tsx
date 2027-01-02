@@ -48,7 +48,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     if (pathname === '/admin/login') return;
 
     if (!isLoading && (!authData?.user || authData.user.role !== 'admin')) {
-      const returnUrl = pathname === '/admin/reviews' ? '?returnUrl=' + encodeURIComponent(pathname + window.location.search) : '';
+      const returnUrl = (pathname === '/admin/reviews' || pathname?.startsWith('/admin/disputes/')) ? '?returnUrl=' + encodeURIComponent(pathname + window.location.search) : '';
       router.replace('/admin/login' + returnUrl);
     }
   }, [authData, isLoading, router, pathname]);

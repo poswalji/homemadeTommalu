@@ -1,4 +1,5 @@
 'use client';
+import { DisputeReply } from '@/components/admin/dispute-reply';
 import { toast } from "sonner";
 import { handleApiError } from "@/lib/axios";
 import { RefundStatus, ResolveTicket } from '@/components/admin/resolve-ticket';
@@ -357,6 +358,7 @@ export default function DisputeDetailPage() {
           {dispute.description}
         </div>
 
+        <DisputeReply key={disputeId} ticket={dispute} />
         {/* Evidence Photos */}
         {dispute.attachments && dispute.attachments.length > 0 && (
           <div>

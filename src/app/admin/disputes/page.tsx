@@ -1,4 +1,5 @@
 'use client';
+import { DisputeReply } from '@/components/admin/dispute-reply';
 import { handleApiError } from "@/lib/axios";
 import { Heading, frame, panel, Find, Choose, Feedback, filters, Pill, action, secondary, Sheet, Pager } from '@/components/admin/toolkit';
 import { RefundStatus, ResolveTicket } from '@/components/admin/resolve-ticket';
@@ -314,6 +315,7 @@ export default function DisputesPage() {
                 </div>
               </div>
 
+              <DisputeReply key={selectedDisputeForDetails._id || selectedDisputeForDetails.id} ticket={selectedDisputeForDetails} onSent={setSelectedDisputeForDetails} />
               {/* Evidence Attachments */}
               {selectedDisputeForDetails.attachments && selectedDisputeForDetails.attachments.length > 0 && (
                 <div>

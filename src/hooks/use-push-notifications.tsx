@@ -1,3 +1,4 @@
+import { showDisputeAlert } from '@/lib/dispute-alert';
 import { showReviewAlert } from '@/lib/review-alert';
 import { showOrderAlert } from '@/lib/order-alert';
 import { useEffect, useState, useCallback } from 'react';
@@ -21,6 +22,7 @@ function setupGlobalForegroundMessageListener() {
 
     const title = payload.notification?.title || payload.data?.title || 'Tommalu Notification';
     const body = payload.notification?.body || payload.data?.body || payload.data?.message || '';
+    if (payload.data && showDisputeAlert(payload.data,title,body)) return;
     if (payload.data && showReviewAlert(payload.data, title, body)) return;
     const orderId = payload.data?.orderId || payload.data?.relatedId || '';
     if (orderId && payload.data?.url?.startsWith('/customer/orders')) {
