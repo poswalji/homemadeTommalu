@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useAuthMe, useUpdateProfile, useChangePassword } from '@/hooks/api';
 import { AddressManager } from '@/components/customer/address-manager';
 import { DisputeManager } from '@/components/customer/dispute-manager';
-import { ChevronDown, Coins, LockKeyhole, Save } from 'lucide-react';
+import { ChevronDown, Coins, UserRound, MapPin, MessageCircleQuestion, LockKeyhole, Save } from 'lucide-react';
 import Link from 'next/link';
 
 export default function CustomerProfilePage() {
@@ -99,19 +99,20 @@ export default function CustomerProfilePage() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-4 pt-1 text-[#301b10] sm:pt-4">
-      <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">My profile</h1>
-      <section className="overflow-hidden rounded-3xl bg-[#402314] text-white">
+      <h1 className="text-xl font-extrabold tracking-tight sm:text-2xl">My profile</h1>
+      <section className="overflow-hidden rounded-2xl border border-orange-200 bg-white text-[#402314]">
         <div className="flex items-center gap-3 p-4 sm:p-6">
-          <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-full bg-[#ffb351] text-lg font-bold text-[#402314]">
+          <span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-full bg-orange-100 text-lg font-bold text-[#402314]">
             {user.name?.trim().split(/\s+/).slice(0,2).map(word => word[0]).join('').toUpperCase() || 'T'}
           </span>
           <div className="min-w-0 wrap-anywhere">
             <h2 className="text-lg font-bold">{user.name}</h2>
-            <p className="text-sm text-orange-100">{user.email}</p>
+            <p className="text-sm text-stone-600">{user.email}</p>
+            {user.phone&&<p className="mt-1 text-sm font-semibold">{user.phone}</p>}
           </div>
         </div>
         {user.tokens != null && (
-          <div className="flex flex-wrap items-center justify-between gap-2 bg-[#fff0d7] px-4 py-3 text-sm font-bold text-orange-950 sm:px-6">
+          <div className="flex flex-wrap items-center justify-between gap-2 bg-orange-50 px-4 py-3 text-sm font-bold text-orange-950 sm:px-6">
             <span className="flex items-center gap-2"><Coins size={18} />{user.tokens.toLocaleString('en-IN')} tokens</span>
             <span>Worth ₹{(user.tokens / 10).toFixed(2)}</span>
           </div>
@@ -126,7 +127,8 @@ export default function CustomerProfilePage() {
               setView(tab);
             }
           }} aria-pressed={view === tab}
-            className="min-h-11 flex-1 cursor-pointer rounded-xl text-sm font-bold aria-pressed:bg-[#402314] aria-pressed:text-white">{tab}</button>
+            className="flex min-h-16 flex-1 flex-col items-center justify-center gap-1 cursor-pointer rounded-xl text-xs font-bold text-stone-600 aria-pressed:bg-orange-100 aria-pressed:text-orange-900 sm:text-sm">
+            {tab==='Details'?<UserRound size={19}/>:tab==='Addresses'?<MapPin size={19}/>:<MessageCircleQuestion size={19}/>}{tab}</button>
         ))}
       </div>
       {view === 'Details' ? (

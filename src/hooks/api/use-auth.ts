@@ -124,7 +124,7 @@ export const useUpdateProfile = () => {
   return useMutation({
     mutationFn: (data: UpdateUserData) => authApi.updateProfile(data),
     onSuccess: (data) => {
-      queryClient.setQueryData(authKeys.me(), data);
+      queryClient.setQueryData(authKeys.me(), {success:true,user:data.data});
       queryClient.invalidateQueries({ queryKey: authKeys.me() });
     },
   });

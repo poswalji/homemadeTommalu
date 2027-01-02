@@ -1,5 +1,7 @@
 "use client";
 
+import { savedPlaces, labels } from '@/lib/address-book';
+import { authKeys } from '@/hooks/api/use-auth';
 import { useApp } from "@/context/app-context";
 import { apiClient } from "@/lib/axios";
 import { useState, useEffect, useRef, useMemo } from "react";
@@ -13,11 +15,12 @@ import {
 } from "@/components/ui/dialog";
 import { useAuthMe } from "@/hooks/api";
 import { toast } from "sonner";
-import { MapPin, Loader2, Navigation, CheckCircle2, Coins, ArrowLeft, CreditCard, Banknote, ShieldCheck, Smartphone, Plus, Edit2, MessageSquare, Tag, ChevronRight, ChevronDown, Trash2 } from "lucide-react";
+import { MapPin, Loader2, Navigation, CheckCircle2, Coins, ArrowLeft, CreditCard, Banknote, ShieldCheck, Smartphone, Plus, Edit2, MessageSquare, Tag, ChevronRight, ChevronDown } from "lucide-react";
 
 interface SavedAddressItem {
     id: string;
     label: string;
+    phone?: string;
     street: string;
     area: string;
     locationLink?: string;
@@ -62,11 +65,10 @@ export default function CheckoutPage() {
 
 function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/auth.api').User | null}) {
     const STORAGE_PROFILE_KEY = 'tommalu_saved_delivery_profile:' + scope;
-    const STORAGE_ADDRESSES_KEY = 'tommalu_saved_addresses_list:' + scope;
     const storage = () => localStorage;
     const locationRequest = useRef(0);
     const addressVersion = useRef(0);
-    const hidden = useRef(new Set<string>());
+
     const addressKey = (value:string) => value.trim().replace(/\s+/g,' ').toLowerCase().replace(/,\s*(achrol|nims|talamod)$/,'');
     function resetMap() {
         locationRequest.current++;
@@ -127,6 +129,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
     }
 
     function finishCheckout() {
+        void queryClient.invalidateQueries({queryKey:authKeys.me()});
         setFinished(true);
         sessionStorage.removeItem(pendingKey);
         sessionStorage.removeItem("checkoutOrderDetails");
@@ -213,38 +216,18 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
     const [area, setArea] = useState("");
     const [locationLink, setLocationLink] = useState("");
     const [isDetectingLocation, setIsDetectingLocation] = useState(false);
-    const [savedAddresses, setSavedAddresses] = useState<SavedAddressItem[]>([]);
+    const savedAddresses = useMemo(()=>savedPlaces(user?.addresses).map((a,i)=>({
+        ...a,id:a._id||String(i), area:a.area||detectAreaFromText(a.street)||'Nims'
+    })),[user?.addresses]);
+    const [addressLabel,setAddressLabel]=useState('Home');
+    const occupied=savedAddresses.find(a=>a.label===addressLabel);
+    const samePlace=savedAddresses.find(a=>addressKey(a.street)===addressKey(address)&&a.area===(area||"Nims"));
+    const replacing=!samePlace && occupied && (addressKey(occupied.street)!==addressKey(address)||occupied.area!==(area||'Nims'));
     const [selectedAddressId, setSelectedAddressId] = useState<string>("");
     const [isCustomAddressMode, setIsCustomAddressMode] = useState<boolean>(false);
     const [editing, setEditing] = useState(false);
     const [hasLoadedProfile, setHasLoadedProfile] = useState<boolean>(false);
     const [showAllSavedAddresses, setShowAllSavedAddresses] = useState<boolean>(false);
-
-    // Delete single saved address from list & localStorage
-    const handleDeleteSavedAddress = (e: React.MouseEvent, id: string) => {
-        e.stopPropagation();
-        const removed = savedAddresses.find(a=>a.id===id);
-        if (!removed) return;
-        hidden.current.add(addressKey(removed.street));
-        try { storage().setItem(STORAGE_ADDRESSES_KEY+'.hidden',JSON.stringify([...hidden.current])); } catch {}
-        setSavedAddresses(prev => {
-            const updated = prev.filter(a => a.id !== id);
-            if (typeof window !== "undefined") {
-                try {
-                    storage().setItem(STORAGE_ADDRESSES_KEY, JSON.stringify(updated));
-                } catch (err) { }
-            }
-            return updated;
-        });
-
-        if (selectedAddressId === id || addressKey(address)===addressKey(removed.street)) {
-            resetMap();
-            setAddress('');
-            updateAndSaveProfile({address:'',locationLink:''});
-            setSelectedAddressId("");
-        }
-        toast.info("Address hidden on this device");
-    };
 
     // Memoize displayed addresses to prevent tall vertical stacking & long scrolling
     const displayedAddresses = useMemo(() => {
@@ -291,159 +274,40 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
     const handleSelectSavedAddress = (item: SavedAddressItem) => {
         setSelectedAddressId(item.id);
         setAddress(item.street);
+        setAddressLabel(item.label);
+        if(appliedDiscount && !isSubscription)handleRemoveDiscount();
+        setPhone(item.phone || user?.phone || '');
         const resolvedArea = item.area || detectAreaFromText(item.street) || "Nims";
         setArea(resolvedArea);
         resetMap();
         setLocationLink(item.locationLink || '');
         setIsCustomAddressMode(false);
         updateAndSaveProfile({
-            address: item.street,
+            phone:item.phone || user?.phone || "",address: item.street,
             area: resolvedArea,
             locationLink: item.locationLink || ""
         });
         toast.success(`Delivery address set to ${item.label}`);
     };
 
-    // Helper to persist used address to recent addresses list on order
-    const persistAddressOnOrder = (orderedAddress: string, orderedArea: string, orderedLocation: string) => {
-        if (typeof window === "undefined" || !orderedAddress) return;
+    // Server addresses are authoritative, including edits and deletions on other devices.
+    const initialized=useRef(false);
+    useEffect(()=>{
+        if(initialized.current||!user)return;
+        initialized.current=true;
+        let profile:{name?:string;phone?:string;paymentMethod?:'online'|'cod'}={};
         try {
-            const cleanAddr = orderedAddress.trim();
-            hidden.current.delete(addressKey(cleanAddr));
-            try { storage().setItem(STORAGE_ADDRESSES_KEY+'.hidden',JSON.stringify([...hidden.current])); } catch {}
-            const cleanArea = orderedArea || detectAreaFromText(cleanAddr) || "Nims";
-            const newId = `addr-${Date.now()}`;
-            const label = cleanAddr.toLowerCase().includes("hostel") ? "Hostel" : "Home";
-
-            setSavedAddresses(prev => {
-                const filtered = prev.filter(a => addressKey(a.street) !== addressKey(cleanAddr));
-                const updatedList: SavedAddressItem[] = [
-                    { id: newId, label, street: cleanAddr, area: cleanArea, locationLink: orderedLocation },
-                    ...filtered
-                ].slice(0, 4);
-                try {storage().setItem(STORAGE_ADDRESSES_KEY, JSON.stringify(updatedList));} catch {}
-                return updatedList;
-            });
-
-            updateAndSaveProfile({
-                name,
-                phone,
-                area: cleanArea,
-                address: cleanAddr,
-                locationLink: orderedLocation,
-                paymentMethod
-            });
-        } catch (e) { }
-    };
-
-    // 1. Initial Load from LocalStorage
-    useEffect(() => {
-        if (typeof window === "undefined") return;
-        try {
-            const savedHidden = JSON.parse(storage().getItem(STORAGE_ADDRESSES_KEY+'.hidden') || '[]');
-            if (Array.isArray(savedHidden)) hidden.current = new Set(savedHidden);
-            const rawProfile = storage().getItem(STORAGE_PROFILE_KEY);
-            const rawAddresses = storage().getItem(STORAGE_ADDRESSES_KEY);
-            let profileData: any = null;
-            let localList: SavedAddressItem[] = [];
-
-            if (rawProfile) {
-                profileData = JSON.parse(rawProfile);
-                if (profileData.name) setName(profileData.name);
-                if (profileData.phone) setPhone(profileData.phone);
-                if (profileData.area) setArea(profileData.area);
-                if (profileData.address) setAddress(profileData.address);
-                if (profileData.locationLink) setLocationLink(profileData.locationLink);
-                if (profileData.paymentMethod === "online" || profileData.paymentMethod === "cod") {
-                    setPaymentMethod(profileData.paymentMethod);
-                }
-                setHasLoadedProfile(true);
-            }
-
-            if (rawAddresses) {
-                const parsed = JSON.parse(rawAddresses);
-                if (Array.isArray(parsed) && parsed.length > 0) {
-                    const unique: SavedAddressItem[] = [];
-                    parsed.forEach((item: any) => {
-                        if (item && item.street && typeof item.street === "string") {
-                            const trimmed = item.street.trim().toLowerCase();
-                            if (!unique.some(u => u.street.trim().toLowerCase() === trimmed)) {
-                                unique.push(item);
-                            }
-                        }
-                    });
-                    localList = unique;
-                    setSavedAddresses(unique);
-                }
-            }
-
-            // Sync selected ID
-            if (profileData?.address) {
-                const cleanProf = profileData.address.trim().toLowerCase();
-                const match = localList.find(a => a.street.trim().toLowerCase() === cleanProf);
-                if (match) {
-                    setSelectedAddressId(match.id);
-                } else if (localList.length === 0) {
-                    const fallbackEntry: SavedAddressItem = {
-                        id: "last-used",
-                        label: profileData.address.toLowerCase().includes("hostel") ? "Hostel" : "Home",
-                        street: profileData.address,
-                        area: profileData.area || detectAreaFromText(profileData.address) || "Nims",
-                        locationLink: profileData.locationLink || ""
-                    };
-                    setSavedAddresses([fallbackEntry]);
-                    setSelectedAddressId("last-used");
-                }
-            }
-        } catch (e) {
-            console.warn("Could not read saved checkout profile:", e);
+            profile=JSON.parse(storage().getItem(STORAGE_PROFILE_KEY)||'{}')||{};
+        } catch {}
+        const first=savedAddresses[0];
+        setName(user.name || profile.name || '');
+        setPhone(first?.phone || user.phone || profile.phone || '');
+        if(profile.paymentMethod==='online'||profile.paymentMethod==='cod')setPaymentMethod(profile.paymentMethod);
+        if(first && !addressVersion.current){
+            setAddress(first.street);setArea(first.area);setAddressLabel(first.label);
+            setLocationLink(first.locationLink||'');setSelectedAddressId(first.id);setHasLoadedProfile(true);
         }
-    }, []);
-
-    // 2. Merge Authenticated User Profile & Addresses
-    useEffect(() => {
-        if (!user) return;
-
-        setName(prev => prev || user.name || "");
-        setPhone(prev => prev || user.phone || "");
-
-        if (user.addresses && user.addresses.length > 0) {
-            setSavedAddresses(prev => {
-                const combined: SavedAddressItem[] = [...prev];
-                user.addresses!.forEach((uAddr, idx) => {
-                    if (!uAddr?.street || hidden.current.has(addressKey(uAddr.street))) return;
-                    const alreadyExists = combined.some(
-                        a => addressKey(a.street) === addressKey(uAddr.street)
-                    );
-                    if (!alreadyExists) {
-                        const detectedArea = detectAreaFromText(uAddr.street) || "Nims";
-                        combined.unshift({
-                            id: `server-${idx}`,
-                            label: uAddr.label || "Home",
-                            street: uAddr.street,
-                            area: detectedArea,
-                            locationLink: (uAddr as any).locationLink || ""
-                        });
-                    }
-                });
-                return combined.slice(0, 5);
-            });
-
-            // If no address selected yet, auto-select the first user address
-            setAddress(prev => {
-                const idx = user.addresses!.findIndex(a=>a?.street && !hidden.current.has(addressKey(a.street)));
-                if (!prev && idx>=0 && addressVersion.current===0) {
-                    const first = user.addresses![idx];
-                    setSelectedAddressId('server-'+idx);
-                    const detected = detectAreaFromText(first.street) || "Nims";
-                    setArea(a => a || detected);
-                    setHasLoadedProfile(true);
-                    return first.street;
-                }
-                return prev;
-            });
-        }
-    }, [user]);
+    },[user,savedAddresses,STORAGE_PROFILE_KEY]);
 
     // Token State
     const [useTokens, setUseTokens] = useState(false);
@@ -716,13 +580,12 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
             return;
         }
 
-        // Persist used details in localStorage immediately for future 1-click checkout
-        persistAddressOnOrder(cleanAddress, effectiveArea, locationLink);
+
 
         if (inFlight.current) return;
         const meal = {
             customerName: cleanName, mobileNumber: cleanPhone, customerEmail: user?.email || "",
-            area: effectiveArea, customAddress: cleanAddress, quantity: orderDetails.quantity,
+            addressLabel:samePlace&&occupied?samePlace.label:addressLabel, area: effectiveArea, customAddress: cleanAddress, quantity: orderDetails.quantity,
             thaliType: orderDetails.thaliType, lines: orderDetails.lines,
             extraRotiCount: orderDetails.extraRotiCount || 0,
             specialInstructions: specialInstructions.trim(),
@@ -734,7 +597,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
         const subscription = {
             planId: orderDetails.planId, renewedFrom: orderDetails.renewedFrom,
             customerName: cleanName, mobileNumber: cleanPhone,
-            deliveryAddress: { street: cleanAddress, city: effectiveArea, pincode: '303002' },
+            deliveryAddress: { label:samePlace&&occupied?samePlace.label:addressLabel, street: cleanAddress, city: effectiveArea, pincode: '303002' },
             quantity: orderDetails.quantity, duration: orderDetails.duration || 30,
             referralCode: appliedDiscount > 0 ? couponCode : undefined, redeemTokens: useTokens,
             expectedPaise: meal.expectedPaise, idempotencyKey: meal.idempotencyKey
@@ -996,7 +859,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                             {compact ? (
                                 <div className="mt-2 space-y-1 text-sm wrap-anywhere">
                                     <p className="font-semibold">{name} · {phone}</p>
-                                    <p className="leading-relaxed text-stone-600">{address} · {area || "Nims"}</p>
+                                    <p className="leading-relaxed text-stone-600">{addressLabel} · {address} · {area || "Nims"}</p>
                                     {locationLink && <p className="text-green-800">GPS location attached</p>}
                                 </div>
                             ) : (
@@ -1010,20 +873,19 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                                                     setSelectedAddressId("");
                                                     resetMap();
                                                     updateAndSaveProfile({address:"", locationLink:""});
+                                                    setAddressLabel(labels.find(l=>!savedAddresses.some(a=>a.label===l))||'Other');
                                                     setAddress("");
                                                     document.getElementById("address")?.focus();
                                                 }}><Plus size={16} /> New address</button>
                                             </div>
                                             {displayedAddresses.map(saved => {
-                                                const active = selectedAddressId === saved.id || (!isCustomAddressMode && address.trim().toLowerCase() === saved.street.trim().toLowerCase());
+                                                const active = selectedAddressId === saved.id || (!selectedAddressId && !isCustomAddressMode && area===saved.area && address.trim().toLowerCase() === saved.street.trim().toLowerCase());
                                                 return (
                                                     <div key={saved.id} className={`flex items-center rounded-xl border ${active ? "border-orange-600 bg-orange-50" : "border-stone-200"}`}>
                                                         <button aria-pressed={active} onClick={() => handleSelectSavedAddress(saved)} className="min-w-0 flex-1 cursor-pointer p-3 text-left text-sm wrap-anywhere">
-                                                            <span className="block font-bold">{saved.label || "Home"} · {saved.area || "Nims"}</span>
+                                                            <span className="block font-bold">{saved.label} · {saved.area} {saved.phone && "· "+saved.phone}</span>
                                                             {saved.street}
                                                         </button>
-                                                        <button aria-label={'Hide address on this device: ' + saved.street} onClick={e => handleDeleteSavedAddress(e, saved.id)}
-                                                            className="grid size-11 shrink-0 cursor-pointer place-items-center text-stone-500 hover:text-red-700"><Trash2 size={16} /></button>
                                                     </div>
                                                 );
                                             })}
@@ -1068,6 +930,13 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                                                 }} />
                                         </label>
                                     </div>
+                                    <fieldset>
+                                        <legend className="text-sm font-semibold">Save delivery address &amp; phone as</legend>
+                                        <div className="grid grid-cols-3 gap-2 mt-2">{labels.map(label=>
+                                          <button type="button" key={label} disabled={!!samePlace && samePlace.label!==label && savedAddresses.some(a=>a.label===label)} aria-pressed={addressLabel===label} onClick={()=>setAddressLabel(label)}
+                                            className="min-h-11 rounded-xl border border-stone-200 text-sm font-bold disabled:opacity-40 aria-pressed:bg-orange-50 aria-pressed:border-orange-600 aria-pressed:text-orange-900">{label}</button>)}</div>
+                                        <Link href="/customer/addresses" className="inline-block pt-2 text-sm font-semibold text-orange-800">Manage addresses</Link>
+                                    </fieldset>
                                     <button type="button" onClick={handleDetectLocation} disabled={isDetectingLocation}
                                         className="flex min-h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-orange-200 px-2 text-sm font-semibold text-orange-800">
                                         {isDetectingLocation ? <><Loader2 size={16} className="animate-spin" /> Detecting location…</>
@@ -1077,6 +946,7 @@ function CheckoutForm({scope,user}: {scope:string; user?:import('@/services/api/
                                     {editing && deliveryReady && <button className="min-h-11 w-full cursor-pointer rounded-xl bg-stone-100 font-semibold" onClick={() => setEditing(false)}>Done</button>}
                                 </div>
                             )}
+                            {replacing && <p className="mt-2 text-sm text-amber-900">Ordering will update {addressLabel}. Currently saved: {occupied.street}, {occupied.area}.</p>}
                         </section>
                     </div>
                     <div className="min-w-0 space-y-4 lg:sticky lg:top-5">

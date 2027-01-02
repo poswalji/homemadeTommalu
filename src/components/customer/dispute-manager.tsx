@@ -1,260 +1,267 @@
-"use client";
-import { orderReference } from "@/lib/order-reference";
-
+'use client';
 import { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { useMyDisputes, useCreateDispute } from '@/hooks/api';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Skeleton } from '@/components/ui/skeleton';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
+import { useQuery } from '@tanstack/react-query';
+import { useAuthMe, useMyDisputes, useCreateDispute } from '@/hooks/api';
+import { ordersApi } from '@/services/api/orders.api';
+import { orderReference } from '@/lib/order-reference';
 import {
-    AlertCircle, Plus, FileText, Clock, CheckCircle, XCircle
-} from 'lucide-react';
-import { Spinner } from '@/components/ui/spinner';
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  DialogDescription,
+} from '@/components/ui/dialog';
+import { MessageCircleQuestion, Plus } from 'lucide-react';
 import { toast } from 'sonner';
-
+const types = {
+  order_issue: 'Missing or wrong items',
+  quality_issue: 'Food quality',
+  delivery_issue: 'Delivery',
+  payment_issue: 'Payment or refund',
+  other: 'Other',
+};
+const field =
+  'block w-full min-w-0 mt-1.5 rounded-xl border border-stone-300 p-3 text-base font-normal';
+const btn = 'min-h-11 rounded-xl px-3 text-sm font-bold disabled:opacity-50';
+const action = btn + ' bg-orange-700 text-white hover:bg-orange-800';
+const date = (v: string | Date) =>
+  new Date(v).toLocaleDateString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'Asia/Kolkata',
+  });
 export function DisputeManager() {
-    const [disputeDialogOpen, setDisputeDialogOpen] = useState(false);
-    const [disputeForm, setDisputeForm] = useState({
-        orderId: '',
-        type: 'order_issue' as 'order_issue' | 'delivery_issue' | 'payment_issue' | 'quality_issue' | 'other',
-        title: '',
-        description: '',
-        priority: 'medium' as 'urgent' | 'high' | 'medium' | 'low',
-    });
-
-    const { data: disputesData, isLoading } = useMyDisputes();
-    const createMutation = useCreateDispute();
-
-    const disputes = disputesData?.data || [];
-
-    const handleCreateDispute = async () => {
-        try {
-            await createMutation.mutateAsync(disputeForm);
-            toast.success('Dispute created successfully');
-            setDisputeDialogOpen(false);
-            setDisputeForm({
-                orderId: '',
-                type: 'order_issue',
-                title: '',
-                description: '',
-                priority: 'medium',
-            });
-        } catch (error: any) {
-            toast.error(error?.response?.data?.message || 'Failed to create dispute');
-        }
-    };
-
-
-    const getStatusBadge = (status: string) => {
-        const variants: Record<string, any> = {
-            open: { variant: 'secondary' as const, color: 'text-orange-600', bg: 'bg-orange-100' },
-            under_review: { variant: 'default' as const, color: 'text-blue-600', bg: 'bg-blue-100' },
-            escalated: { variant: 'default' as const, color: 'text-red-600', bg: 'bg-red-100' },
-            resolved: { variant: 'default' as const, color: 'text-green-600', bg: 'bg-green-100' },
-            closed: { variant: 'secondary' as const, color: 'text-gray-600', bg: 'bg-gray-100' },
-            rejected: { variant: 'secondary' as const, color: 'text-red-600', bg: 'bg-red-100' },
-        };
-        const config = variants[status] || variants.open;
-        return (
-            <Badge className={`${config.color} ${config.bg}`}>
-                {status.replace('_', ' ').toUpperCase()}
-            </Badge>
-        );
-    };
-
-    const getPriorityBadge = (priority: string) => {
-        const colors: Record<string, string> = {
-            urgent: 'text-red-600 bg-red-100',
-            high: 'text-orange-600 bg-orange-100',
-            medium: 'text-yellow-600 bg-yellow-100',
-            low: 'text-gray-600 bg-gray-100',
-        };
-        return (
-            <Badge className={colors[priority] || colors.medium}>
-                {priority.toUpperCase()}
-            </Badge>
-        );
-    };
-
-    const getTypeIcon = (type: string) => {
-        switch (type) {
-            case 'order_issue':
-                return <FileText className="w-5 h-5" />;
-            case 'delivery_issue':
-                return <Clock className="w-5 h-5" />;
-            case 'payment_issue':
-                return <XCircle className="w-5 h-5" />;
-            case 'quality_issue':
-                return <AlertCircle className="w-5 h-5" />;
-            default:
-                return <AlertCircle className="w-5 h-5" />;
-        }
-    };
-
-    return (
-        <div className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <h2 className="text-lg font-bold">My Disputes</h2>
-                    <p className="text-sm text-gray-500">Report issues with your orders</p>
-                </div>
-                <Dialog open={disputeDialogOpen} onOpenChange={setDisputeDialogOpen}>
-                    <DialogTrigger asChild>
-                        <Button variant="outline" size="sm" className="min-h-11 rounded-xl border-orange-200 bg-orange-50 text-orange-900">
-                            <Plus className="w-4 h-4 mr-2" />
-                            New Dispute
-                        </Button>
-                    </DialogTrigger>
-                    <DialogContent className="sm:max-w-2xl max-h-[88dvh] overflow-y-auto rounded-2xl">
-                        <DialogHeader>
-                            <DialogTitle>Create a Dispute</DialogTitle>
-                        </DialogHeader>
-                        <div className="space-y-4 mt-4">
-                            <div>
-                                <Label htmlFor="orderIdDispute">Order ID *</Label>
-                                <Input
-                                    id="orderIdDispute"
-                                    value={disputeForm.orderId}
-                                    onChange={(e) => setDisputeForm({ ...disputeForm, orderId: e.target.value })}
-                                    placeholder="Enter order ID"
-                                    className="mt-1"
-                                    required
-                                />
-                            </div>
-                            <div>
-                                <Label htmlFor="type">Dispute Type *</Label>
-                                <select
-                                    id="type"
-                                    value={disputeForm.type}
-                                    onChange={(e) => setDisputeForm({ ...disputeForm, type: e.target.value as any })}
-                                    className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md"
-                                >
-                                    <option value="order_issue">Order Issue</option>
-                                    <option value="delivery_issue">Delivery Issue</option>
-                                    <option value="payment_issue">Payment Issue</option>
-                                    <option value="quality_issue">Quality Issue</option>
-                                    <option value="other">Other</option>
-                                </select>
-                            </div>
-                            <div>
-                                <Label htmlFor="title">Title *</Label>
-                                <Input
-                                    id="title"
-                                    value={disputeForm.title}
-                                    onChange={(e) => setDisputeForm({ ...disputeForm, title: e.target.value })}
-                                    placeholder="Brief title for your dispute"
-                                    className="mt-1"
-                                    required
-                                />
-                            </div>
-                            <div>
-                                <Label htmlFor="description">Description *</Label>
-                                <Textarea
-                                    id="description"
-                                    value={disputeForm.description}
-                                    onChange={(e) => setDisputeForm({ ...disputeForm, description: e.target.value })}
-                                    placeholder="Describe the issue in detail..."
-                                    className="mt-1"
-                                    rows={5}
-                                    required
-                                />
-                            </div>
-                            <div>
-                                <Label htmlFor="priority">Priority</Label>
-                                <select
-                                    id="priority"
-                                    value={disputeForm.priority}
-                                    onChange={(e) => setDisputeForm({ ...disputeForm, priority: e.target.value as any })}
-                                    className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-md"
-                                >
-                                    <option value="low">Low</option>
-                                    <option value="medium">Medium</option>
-                                    <option value="high">High</option>
-                                    <option value="urgent">Urgent</option>
-                                </select>
-                            </div>
-                            <div className="flex flex-wrap gap-2 justify-end">
-                                <Button variant="outline" onClick={() => setDisputeDialogOpen(false)}>
-                                    Cancel
-                                </Button>
-                                <Button
-                                    onClick={handleCreateDispute}
-                                    disabled={createMutation.isPending || !disputeForm.orderId || !disputeForm.title || !disputeForm.description}
-                                >
-                                    {createMutation.isPending ? (
-                                        <>
-                                            <Spinner size="sm" className="mr-2" />
-                                            Submitting...
-                                        </>
-                                    ) : (
-                                        'Submit Dispute'
-                                    )}
-                                </Button>
-                            </div>
-                        </div>
-                    </DialogContent>
-                </Dialog>
-            </div>
-
-            <div className="space-y-4">
-                {isLoading ? (
-                    <div className="space-y-3">
-                        {[1, 2, 3].map((i) => (
-                            <Skeleton key={i} className="h-32 w-full" />
-                        ))}
-                    </div>
-                ) : disputes.length > 0 ? (
-                    <div className="space-y-4">
-                        {disputes.map((dispute: any) => (
-                            <div
-                                key={dispute.id}
-                                className="p-4 border border-stone-200 rounded-2xl shadow-xs bg-white wrap-anywhere"
-                            >
-                                <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4">
-                                    <div className="flex-1">
-                                        <div className="flex items-start gap-3 mb-2">
-                                            <div className="p-2 rounded-lg bg-orange-50 text-orange-700">
-                                                {getTypeIcon(dispute.type)}
-                                            </div>
-                                            <div className="flex-1">
-                                                <div className="flex items-center gap-2 flex-wrap mb-2">
-                                                    <h3 className="font-semibold text-base sm:text-lg">{dispute.title}</h3>
-                                                    {getStatusBadge(dispute.status)}
-                                                </div>
-                                                <p className="text-sm text-gray-700 mb-2">{dispute.description}</p>
-                                                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-gray-500 mb-2">
-                                                    <span>#{orderReference(dispute.orderId)}</span>
-                                                    <span>{new Date(dispute.createdAt).toLocaleDateString()}</span>
-                                                    <span>{dispute.type.replace('_', ' ')}</span>
-                                                </div>
-                                                {dispute.resolution && (
-                                                    <div className="mt-2 p-3 bg-green-50 rounded-lg border border-green-100">
-                                                        <div className="flex items-center gap-2 mb-1">
-                                                            <CheckCircle className="w-4 h-4 text-green-600" />
-                                                            <p className="text-xs font-medium text-green-800">Resolution:</p>
-                                                        </div>
-                                                        <p className="text-sm text-green-700">{dispute.resolution}</p>
-                                                    </div>
-                                                )}
-                                            </div>
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                ) : (
-                    <div className="text-center py-12 text-gray-400 bg-gray-50 rounded-xl border border-dashed">
-                        <AlertCircle className="w-10 h-10 mx-auto mb-2 opacity-50" />
-                        <p className="text-sm">No disputes found</p>
-                    </div>
-                )}
-            </div>
+  const [open, setOpen] = useState(false);
+  const [page, setPage] = useState(1);
+  const [error, setError] = useState('');
+  const { data: auth } = useAuthMe();
+  const account = auth?.user?._id || auth?.user?.id;
+  const list = useMyDisputes({ page, limit: 10 });
+  const orders = useQuery({
+    queryKey: ['dispute-orders', account],
+    queryFn: () => ordersApi.getMyOrders(),
+    enabled: !!account && open,
+  });
+  const create = useCreateDispute();
+  const tickets = list.data?.data || [];
+  const pages = list.data?.pagination?.totalPages || 1;
+  return (
+    <section className="space-y-4 text-[#301b10]">
+      <div className="flex items-center justify-between gap-2">
+        <h2 className="text-xl font-bold">My disputes</h2>
+        <button
+          className={action + ' flex items-center gap-1'}
+          onClick={() => {
+            setError('');
+            setOpen(true);
+          }}
+        >
+          <Plus size={17} />
+          Report issue
+        </button>
+      </div>
+      <p className="text-sm text-stone-600">
+        Track order issues, replies and refunds here.
+      </p>
+      {list.isLoading ? (
+        <p role="status">Loading issues…</p>
+      ) : list.isError ? (
+        <button className={btn} onClick={() => list.refetch()}>
+          Couldn’t load issues · Retry
+        </button>
+      ) : !tickets.length ? (
+        <div className="rounded-2xl border border-stone-200 bg-white px-4 py-8 text-center">
+          <MessageCircleQuestion
+            className="mx-auto text-orange-700"
+            size={32}
+          />
+          <h3 className="mt-3 font-bold">No issues reported</h3>
+          <p className="mt-1 text-sm text-stone-600">
+            Something wrong with a meal? Choose Report issue and select your
+            order.
+          </p>
         </div>
-    );
+      ) : (
+        tickets.map((d) => {
+          const done = ['closed', 'resolved', 'rejected'].includes(d.status);
+          return (
+            <article
+              key={d._id || d.id}
+              className="space-y-3 rounded-2xl border border-stone-200 bg-white p-4 wrap-anywhere"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold text-stone-600">
+                <span>
+                  #{orderReference(d.orderId)} · {date(d.createdAt)}
+                </span>
+                <span
+                  className={
+                    'rounded-full px-3 py-1 capitalize ' +
+                    (d.status === 'rejected'
+                      ? 'bg-red-50 text-red-800'
+                      : done
+                        ? 'bg-emerald-50 text-emerald-900'
+                        : 'bg-orange-50 text-orange-900')
+                  }
+                >
+                  {d.status.replaceAll('_', ' ')}
+                </span>
+              </div>
+              <div>
+                {d.title !== types[d.type] && <p className="text-xs text-stone-500">{types[d.type]}</p>}
+                <h3 className="font-bold">{d.title}</h3>
+              </div>
+              {d.refund?.state && (
+                <p className="rounded-xl bg-stone-100 p-3 text-sm font-bold capitalize">
+                  Refund · ₹{d.refund.amount} · {d.refund.state}
+                </p>
+              )}
+              {d.resolution?.action && (
+                <div className="rounded-xl bg-orange-50 p-3 text-sm">
+                  <b>Tommalu response</b>
+                  <p>
+                    {d.resolution.notes ||
+                      d.resolution.action.replaceAll('_', ' ')}
+                  </p>
+                  {!d.refund && !!d.resolution.amount && (
+                    <p>₹{d.resolution.amount}</p>
+                  )}
+                </div>
+              )}
+              <details>
+                <summary className="cursor-pointer py-2 text-sm font-bold text-orange-800">
+                  Your report
+                </summary>
+                <p className="whitespace-pre-wrap text-sm">{d.description}</p>
+              </details>
+            </article>
+          );
+        })
+      )}
+      {pages > 1 && (
+        <div className="flex items-center justify-between">
+          <button
+            className={btn}
+            disabled={page <= 1}
+            onClick={() => setPage(page - 1)}
+          >
+            Previous
+          </button>
+          {page} / {pages}
+          <button
+            className={btn}
+            disabled={page >= pages}
+            onClick={() => setPage(page + 1)}
+          >
+            Next
+          </button>
+        </div>
+      )}
+      <Dialog
+        open={open}
+        onOpenChange={(v) => {
+          if (!create.isPending) setOpen(v);
+        }}
+      >
+        <DialogContent className="w-[calc(100%-1rem)] max-w-md grid-cols-1 rounded-2xl p-4">
+          <DialogTitle className="font-bold">Report an issue</DialogTitle>
+          <DialogDescription>
+            Choose your order and tell us what went wrong.
+          </DialogDescription>
+          {orders.isLoading ? (
+            <p>Loading orders…</p>
+          ) : orders.isError ? (
+            <button className={btn} onClick={() => orders.refetch()}>
+              Retry loading orders
+            </button>
+          ) : !orders.data?.data.length ? (
+            <p>No orders found for this account.</p>
+          ) : (
+            <form
+              className="grid min-w-0 gap-3 text-sm font-semibold"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (create.isPending) return;
+                const values = new FormData(e.currentTarget);
+                const type = String(values.get('type')) as keyof typeof types;
+                const description = String(values.get('description')).trim();
+                if (!description) return setError('Describe the problem.');
+                setError('');
+                try {
+                  await create.mutateAsync({
+                    type,
+                    title: types[type],
+                    orderId: String(values.get('order')),
+                    description,
+                  });
+                  setPage(1);
+                  setOpen(false);
+                  toast.success('Issue submitted');
+                } catch (err) {
+                  const res = (
+                    err as {
+                      response?: {
+                        data?: {
+                          error?: { message?: string };
+                          message?: string;
+                        };
+                      };
+                    }
+                  ).response?.data;
+                  setError(
+                    res?.error?.message ||
+                      res?.message ||
+                      'Could not submit. Please retry.',
+                  );
+                }
+              }}
+            >
+              <label className="min-w-0">
+                Order
+                <select required name="order" defaultValue="" className={field}>
+                  <option disabled value="">
+                    Select an order
+                  </option>
+                  {orders.data.data.map((o) => (
+                    <option key={o._id || o.id} value={o._id || o.id}>
+                      #{orderReference(o)} · {date(o.createdAt)} · ₹
+                      {o.finalPrice}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Issue type
+                <select name="type" className={field}>
+                  {Object.entries(types).map(([key, v]) => (
+                    <option key={key} value={key}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                What happened?
+                <textarea
+                  name="description"
+                  required
+                  maxLength={2000}
+                  rows={4}
+                  className={field}
+                  placeholder="For example, one thali was missing."
+                />
+              </label>
+              {error && (
+                <p role="alert" className="text-red-700">
+                  {error}
+                </p>
+              )}
+              <button className={action} disabled={create.isPending}>
+                {create.isPending ? 'Sending…' : 'Submit issue'}
+              </button>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+    </section>
+  );
 }
